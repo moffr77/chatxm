@@ -33,6 +33,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -45,6 +47,8 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private TextToSpeech tts;
+    private boolean ttsReady = false;
+    private boolean ttsArOk = false;
     private SpeechRecognizer sr;
     private ValueCallback<Uri[]> filePathCallback;
     private long lastBack = 0L;
@@ -125,11 +129,11 @@ public class MainActivity extends Activity {
             tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
                 public void onInit(int status) {
                     if (status == TextToSpeech.SUCCESS) {
+                        ttsReady = true;
                         try {
                             int ok = tts.setLanguage(new Locale("ar", "EG"));
-                            if (ok == TextToSpeech.LANG_MISSING_DATA || ok == TextToSpeech.LANG_NOT_SUPPORTED) {
-                                tts.setLanguage(Locale.getDefault());
-                            }
+                            ttsArOk = !(ok == TextToSpeech.LANG_MISSING_DATA || ok == TextToSpeech.LANG_NOT_SUPPORTED);
+                            if (!ttsArOk) tts.setLanguage(Locale.getDefault());
                             tts.setSpeechRate(1.0f);
                         } catch (Throwable t) { Log.w(TAG, "tts lang " + t); }
                     }
@@ -147,7 +151,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            js("window.__voice&&window.__voice({type:'error',msg:'خدمة الصوت مش متاحة على الجهاز'})");
+            js("window.__voice&&window.__voice({type:'error',code:'no_recognizer',msg:'مفيش خدمة تحويل كلام لنص على الجهاز ده'})");
             return;
         }
         runOnUiThread(new Runnable() {
@@ -257,6 +261,85 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void share(final String text) {
+            if (text == null || text.length() == 0) return;
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_SEND);
+                        i.setType("text/plain");
+                        i.putExtra(Intent.EXTRA_TEXT, text);
+                        startActivity(Intent.createChooser(i, "مشاركة"));
+                    } catch (Throwable t) { Log.w(TAG, "share " + t); }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String ttsStatus() {
+            if (tts == null || !ttsReady) return "none";
+            return ttsArOk ? "ar" : "no_ar";
+        }
+
+        @JavascriptInterface
+        public void openTtsSettings() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        startActivity(new Intent("com.android.settings.TTS_SETTINGS"));
+                    } catch (Throwable t) {
+                        try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); } catch (Throwable t2) {}
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openVoiceSettings() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS));
+                    } catch (Throwable t) {
+                        try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); } catch (Throwable t2) {}
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void shareImage(String dataUrl, String name) {
+            try {
+                if (dataUrl == null) return;
+                int comma = dataUrl.indexOf(',');
+                String b64 = comma > 0 ? dataUrl.substring(comma + 1) : dataUrl;
+                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                File dir = new File(getCacheDir(), "share");
+                if (!dir.exists()) dir.mkdirs();
+                String base = (name == null || name.trim().length() == 0) ? "chatxm-" + System.currentTimeMillis() : name.trim();
+                base = base.replaceAll("[^A-Za-z0-9_-]", "");
+                if (base.length() == 0) base = "chatxm-" + System.currentTimeMillis();
+                final File out = new File(dir, base + ".jpg");
+                FileOutputStream fos = new FileOutputStream(out);
+                fos.write(bytes);
+                fos.flush();
+                fos.close();
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        try {
+                            Uri u = Uri.parse("content://" + FileShareProvider.AUTHORITY + "/" + out.getName());
+                            Intent i = new Intent(Intent.ACTION_SEND);
+                            i.setType("image/jpeg");
+                            i.putExtra(Intent.EXTRA_STREAM, u);
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(Intent.createChooser(i, "مشاركة الصورة"));
+                        } catch (Throwable t) { Log.w(TAG, "shareImage send " + t); }
+                    }
+                });
+            } catch (Throwable t) { Log.w(TAG, "shareImage " + t); }
+        }
+
+        @JavascriptInterface
         public void saveImage(String dataUrl, String name) {
             try {
                 int comma = dataUrl.indexOf(',');
@@ -322,7 +405,7 @@ public class MainActivity extends Activity {
             if (now - lastBack < 2000) { finish(); return true; }
             lastBack = now;
             js("(function(){try{var s=document.querySelector('.screen.active');"
-                    + "if(s&&s.id!=='scr-home'){window.__xm&&window.__xm.route('home');return;} }catch(e){}"
+                    + "if(s&&s.id!=='scr-chat'){window.__xm&&window.__xm.route('chat');return;} }catch(e){}"
                     + "})()");
             return true;
         }

@@ -1,0 +1,26 @@
+# build output
+out/
+gen/
+*.apk
+*.apk.idsig
+
+# signing material — never commit
+*.keystore
+*.jks
+*.pem
+*.key
+keystore.properties
+
+# local env
+.env
+.dev.vars
+.env.*
+
+# test deps
+test/node_modules/
+node_modules/
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/

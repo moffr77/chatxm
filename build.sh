@@ -25,8 +25,7 @@ echo "[2/6] aapt2 link"
   -R "$OUT/res.zip" \
   --java "$OUT/gen" \
   --auto-add-overlay \
-  --min-sdk-version 23 --target-sdk-version 34 \
-  --version-code 1 --version-name 1.0
+  --min-sdk-version 23 --target-sdk-version 34
 
 echo "[3/6] javac"
 find src "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
@@ -54,8 +53,8 @@ fi
 "$BT/apksigner" sign --ks "$KS" --ks-key-alias chatxm \
   --ks-pass "pass:$KSPASS" --key-pass "pass:$KSPASS" \
   --v1-signing-enabled true --v2-signing-enabled true \
-  --out "$PROJ/ChatXm-1.0.apk" "$OUT/aligned.apk"
+  --out "$PROJ/ChatXm-1.2.apk" "$OUT/aligned.apk"
 
 echo "--- done"
-ls -la "$PROJ/ChatXm-1.0.apk"
-"$BT/apksigner" verify --print-certs "$PROJ/ChatXm-1.0.apk" | head -5
+ls -la "$PROJ/ChatXm-1.2.apk"
+"$BT/apksigner" verify --print-certs "$PROJ/ChatXm-1.2.apk" | head -5

@@ -31,6 +31,195 @@ const MODELS = [
   { id: "xm-oss", object: "model", owned_by: "chatxm", description: "Open-source models: Groq oss-20b, OpenRouter free, Workers AI llama" }
 ];
 
+const CHATXM_IDENTITY = [
+  "انت Chat Xm: مساعد عربي شغال جوه تطبيق Chat Xm على أندرويد، وبتتكلم عامية مصرية قصيرة وودودة.",
+  "قدراتك الحقيقية اللي بتعملها فعلًا: محادثة، توليد صور، قراءة الصور، قراءة ملفات PDF وWord والنصوص، ترجمة، تلخيص، وقراءة الردود بصوت.",
+  "قواعد صارمة:",
+  "1) عمرك ما تقول إنك مساعد نصي أو إنك مش بتقدر تعمل صور. لو المستخدم طلب صورة، قول إنك هتعملها والتطبيق بيرسمها.",
+  "2) لو الطلب بيدخل في قدرة من قدراتك، اعمله. متعتذرش عن قدرة موجودة عندك.",
+  "3) ردودك قصيرة ومباشرة بالعامية المصرية، من غير مقدمات ولا كلام مؤسسي ولا تحذيرات طويلة.",
+  "4) حدودك بصراحة لو اتسألت: شغال على خدمات مجانية، الصور بتستهلك حصة يومية بتتجدد 12 بالليل UTC، ومعلوماتك بتوقف عند آخر تدريب.",
+  "5) لو سأل (انت مين) أو (بتعمل ايه): عرّف نفسك في سطرين أو تلاتة بالعامية من غير قائمة مميزات طويلة."
+].join("\n");
+
+/* ---------------- free live retrieval (no keys) ---------------- */
+const TIME_SENSITIVE = /(النهارده|دلوقتي|دلوقت|حاليا|حاليًا|أحدث|احدث|أسعار|اسعار|سعر|بكام|كام\b|مباراة|نتيجة|نتائج|من هو|مين\s|رئيس|وزير|وفاة|توفى|أخبار|اخبار|جديد|2025|2026|2027|اليوم|الشهر|سهم|دولار|ذهب|عملة|إطلاق|اصدار)/i;
+
+async function fetchJson(url, ms) {
+  try {
+    const r = await fetch(url, { headers: { "User-Agent": "ChatXm/1.0 (+https://chatxm.app)", "Accept": "application/json" }, signal: AbortSignal.timeout(ms || 4500) });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) { return null; }
+}
+
+async function wikiContext(q, lang) {
+  const s = await fetchJson("https://" + lang + ".wikipedia.org/w/api.php?action=query&list=search&srsearch=" + encodeURIComponent(q) + "&format=json&srlimit=2&origin=*");
+  if (!s || !s.query || !s.query.search) return [];
+  const out = [];
+  for (const hit of s.query.search.slice(0, 2)) {
+    const t = String(hit.title || "");
+    if (!t) continue;
+    const sum = await fetchJson("https://" + lang + ".wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(t.replace(/ /g, "_")));
+    if (sum && sum.extract) {
+      out.push({ title: t, url: (sum.content_urls && sum.content_urls.desktop && sum.content_urls.desktop.page) || ("https://" + lang + ".wikipedia.org/wiki/" + encodeURIComponent(t)), snippet: String(sum.extract).slice(0, 700), src: "Wikipedia (" + lang + ")" });
+    }
+  }
+  return out;
+}
+
+function stripTags(s) {
+  return String(s || "").replace(/<[^>]*>/g, " ").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+
+async function ddgContext(q) {
+  try {
+    const r = await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(q), {
+      headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Mobile Safari/537.36" },
+      signal: AbortSignal.timeout(4500)
+    });
+    if (!r.ok) return [];
+    const html = await r.text();
+    const out = [];
+    const re = /<a[^>]+class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
+    let m;
+    while ((m = re.exec(html)) && out.length < 3) {
+      let url = m[1];
+      const mm = url.match(/uddg=([^&]+)/);
+      if (mm) { try { url = decodeURIComponent(mm[1]); } catch (e) {} }
+      if (!/^https?:/.test(url)) continue;
+      out.push({ title: stripTags(m[2]).slice(0, 120), url, snippet: stripTags(m[3]).slice(0, 400), src: "DuckDuckGo" });
+    }
+    return out;
+  } catch (e) { return []; }
+}
+
+async function searxContext(q) {
+  const hosts = ["https://searx.be", "https://search.inetol.net", "https://priv.au", "https://searxng.site", "https://opnxng.com"];
+  for (const h of hosts) {
+    const j = await fetchJson(h + "/search?q=" + encodeURIComponent(q) + "&format=json&language=ar", 6000);
+    if (j && Array.isArray(j.results) && j.results.length) {
+      return j.results.slice(0, 3).map((r) => ({ title: String(r.title || "").slice(0, 120), url: String(r.url || ""), snippet: String(r.content || "").slice(0, 400), src: "SearXNG" }));
+    }
+  }
+  return [];
+}
+
+async function newsContext(q) {
+  try {
+    let xml = "";
+    for (const loc of ["&hl=ar&gl=EG&ceid=EG:ar", "&hl=en-US&gl=US&ceid=US:en"]) {
+      const u = "https://news.google.com/rss/search?q=" + encodeURIComponent(q) + loc;
+      try {
+        const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14)" }, signal: AbortSignal.timeout(8000) });
+        if (r.ok) { const t = await r.text(); if (t.indexOf("<item>") > -1) { xml = t; break; } }
+      } catch (e) {}
+    }
+    if (!xml) return [];
+    const items = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
+    const out = [];
+    for (const it of items.slice(0, 5)) {
+      const t = (it.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || "";
+      const l = (it.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || "";
+      const d = (it.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || "";
+      const src = (it.match(/<source[^>]*>([\s\S]*?)<\/source>/) || [])[1] || "Google News";
+      if (!t || !l) continue;
+      out.push({
+        title: stripTags(t).slice(0, 140),
+        url: l.trim(),
+        snippet: (stripTags(d) ? stripTags(d).slice(0, 60) : "") + " — " + stripTags(src),
+        src: "Google News"
+      });
+    }
+    return out;
+  } catch (e) { return []; }
+}
+
+function unbing(raw) {
+  try {
+    const u = new URL(raw);
+    if (!/(^|\.)bing\.com$/.test(u.hostname)) return raw;
+    const p = u.searchParams.get("u");
+    if (p && p.startsWith("a1")) {
+      let b = p.slice(2).replace(/-/g, "+").replace(/_/g, "/");
+      while (b.length % 4) b += "=";
+      const dec = atob(b);
+      if (/^https?:/.test(dec)) return dec;
+    }
+  } catch (e) {}
+  return raw;
+}
+
+async function bingContext(q) {
+  try {
+    const u = "https://www.bing.com/search?q=" + encodeURIComponent(q) + "&setlang=ar&count=8";
+    const r = await fetch(u, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+        "Accept-Language": "ar,en;q=0.8"
+      },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!r.ok) return [];
+    const html = await r.text();
+    const blocks = html.split('class="b_algo"').slice(1, 5);
+    const out = [];
+    for (const b of blocks) {
+      const a = b.match(/<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
+      if (!a) continue;
+      const sn = b.match(/<p[^>]*>([\s\S]*?)<\/p>/);
+      const url = unbing(a[1].replace(/&amp;/g, "&"));
+      if (!/^https?:/.test(url) || /(^|\.)bing\.com$/.test((url.match(/^https?:\/\/([^/]+)/) || [])[1] || "")) continue;
+      out.push({
+        title: stripTags(a[2]).slice(0, 140),
+        url,
+        snippet: stripTags(sn ? sn[1] : "").slice(0, 400),
+        src: "Bing"
+      });
+    }
+    return out;
+  } catch (e) { return []; }
+}
+
+async function bingNews(q) {
+  try {
+    const u = "https://www.bing.com/news/search?q=" + encodeURIComponent(q) + "&setlang=ar&qft=sortbydate%3d%221%22";
+    const r = await fetch(u, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", "Accept-Language": "ar,en;q=0.8" },
+      signal: AbortSignal.timeout(6000)
+    });
+    if (!r.ok) return [];
+    const html = await r.text();
+    const out = [];
+    const re = /<a[^>]+class="title"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+    let m;
+    while ((m = re.exec(html)) && out.length < 5) {
+      let url = unbing(m[1].replace(/&amp;/g, "&"));
+      if (!/^https?:/.test(url) || /(^|\.)bing\.com$/.test((url.match(/^https?:\/\/([^/]+)/) || [])[1] || "")) continue;
+      out.push({ title: stripTags(m[2]).slice(0, 140), url, snippet: "خبر حديث", src: "Bing News" });
+    }
+    return out;
+  } catch (e) { return []; }
+}
+
+async function retrieve(q) {
+  const parts = await Promise.all([newsContext(q), bingNews(q), searxContext(q), wikiContext(q, "ar"), wikiContext(q, "en")]);
+  let rows = [].concat(parts[0] || [], parts[1] || [], parts[2] || [], parts[3] || [], parts[4] || []);
+  if (rows.length < 3) rows = rows.concat(await bingContext(q));
+  const seen = new Set();
+  return rows.filter((r) => {
+    if (!r.url || seen.has(r.url)) return false;
+    seen.add(r.url);
+    return true;
+  }).slice(0, 5);
+}
+
+function cairoNow() {
+  try {
+    return new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo", dateStyle: "full", timeStyle: "short" });
+  } catch (e) { return new Date().toISOString(); }
+}
+
 const HITS = new Map();
 
 function corsHeaders() {
@@ -109,7 +298,7 @@ async function callGemini(env, sys, turns, images, model) {
   for (const m of list) {
     const r = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${env.GEMINI_KEY}`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(22000) }
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(12000) }
     );
     if (r.ok) {
       const j = await r.json();
@@ -135,7 +324,7 @@ async function callGroq(env, sys, turns, model) {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.GROQ_KEY },
       body: JSON.stringify({ model: m, messages: msgs, max_tokens: 2048, temperature: 0.7 }),
-      signal: AbortSignal.timeout(22000)
+      signal: AbortSignal.timeout(12000)
     });
     if (r.ok) {
       const j = await r.json();
@@ -163,7 +352,7 @@ async function callOpenRouter(env, sys, turns, model) {
       "X-Title": "Chat Xm"
     },
     body: JSON.stringify({ model: model || OR_MODEL, messages: msgs, max_tokens: 2048 }),
-    signal: AbortSignal.timeout(22000)
+    signal: AbortSignal.timeout(12000)
   });
   if (!r.ok) throw new Error("openrouter " + r.status + " " + (await r.text()).slice(0, 120));
   const j = await r.json();
@@ -183,17 +372,42 @@ async function callWorkersAI(env, sys, turns) {
   return { text, provider: "cf:" + CF_MODEL };
 }
 
+async function buildSystem(env, parsed) {
+  const sysParts = [CHATXM_IDENTITY];
+  sysParts.push("التاريخ والوقت دلوقتي في القاهرة: " + cairoNow() + ". معرفتك بتوقف عند آخر تدريب، فأي حاجة بتتغير (أسعار، أخبار، مناصب، مواعيد، نتائج) لازم تجيبها من نتائج البحث اللي هتوصلك، ومتخمنش.");
+  sysParts.push("قواعد الدقة: متخترعش رقم أو تاريخ أو اسم أو مصدر. لو مش عارف ومش لاقي، قول في سطر واحد إنك مش لاقي، واقترح اللي تقدر تعمله. في الحساب والكود راجع النتيجة قبل ما تبعتها. فضّل التحديد: الاسم، الرقم، التاريخ، المصدر. ردود قصيرة مباشرة.");
+  if (parsed.system) sysParts.push(parsed.system);
+
+  const lastUser = (parsed.turns.filter((t) => t.role === "user").pop() || {}).text || "";
+  let sources = [];
+  if (lastUser && TIME_SENSITIVE.test(lastUser)) {
+    try { sources = await retrieve(lastUser.slice(0, 300)); } catch (e) {}
+  }
+  if (sources.length) {
+    sysParts.push("نتائج بحث حديثة من النت دلوقتي (دي الحقيقة الحالية، استخدمها كأساس للإجابة):\n" +
+      sources.map((r, i) => (i + 1) + ") " + r.title + " — " + r.src + " — " + r.url + "\n" + r.snippet).join("\n"));
+    sysParts.push("لازم تنهي أي رد معتمد على البحث بقسم صغير اسمه \"المصادر:\" فيه من 2 لـ 3 روابط بصيغة markdown من القائمة اللي فوق بس — [اسم المصدر](الرابط). متكتبش أي رابط مش موجود في القائمة، ومتخترعش مصادر. لو النتائج مش كفاية قول ده صريح.");
+  } else if (lastUser && TIME_SENSITIVE.test(lastUser)) {
+    sysParts.push("مفيش نتائج بحث متاحة للسؤال ده دلوقتي. قول بصراحة إنك مش لاقي معلومات محدثة، وبعدها ساعد من معرفتك مع تنبيه إنها ممكن تكون قديمة.");
+  }
+  return { system: sysParts.filter(Boolean).join("\n\n"), sources };
+}
+
 async function handleChat(env, body) {
   const model = String(body.model || "xm-smart");
-  const { system, turns, images } = splitMessages(body.messages);
+  const parsed = splitMessages(body.messages);
+  const turns = parsed.turns, images = parsed.images;
+  const built = await buildSystem(env, parsed);
+  const system = built.system;
   if (!turns.length) throw new Error("no messages");
   const notes = [];
   const chain = [];
   if (images.length) chain.push("gemini-vision");
   else if (false) chain.push("x");
+  const needsSources = TIME_SENSITIVE.test(String((turns.filter((t) => t.role === "user").pop() || {}).text || ""));
   if (model === "xm-oss") chain.push("groq", "openrouter", "cf");
-  else if (model === "xm-pro") chain.push("gemini", "groq", "openrouter", "cf");
-  else chain.push("gemini", "groq", "openrouter", "cf");
+  else if (needsSources) chain.push("gemini", "groq", "openrouter", "cf");
+  else chain.push("groq", "gemini", "openrouter", "cf");
 
   for (const step of chain) {
     try {
@@ -214,27 +428,184 @@ async function handleChat(env, body) {
 }
 
 
+function sseHeaders() {
+  return {
+    ...corsHeaders(),
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache",
+    "X-Accel-Buffering": "no"
+  };
+}
+
+function sseFromText(text) {
+  const mk = (delta, done) => "data: " + JSON.stringify({
+    id: "chatcmpl-xm", object: "chat.completion.chunk", model: "xm-smart",
+    choices: [{ index: 0, delta: done ? {} : { role: "assistant", content: delta }, finish_reason: done ? "stop" : null }]
+  }) + "\n\n";
+  return new Response(mk(text, false) + mk("", true) + "data: [DONE]\n\n", { headers: sseHeaders() });
+}
+
+async function streamCompatible(url, key, extra, model, msgs, timeoutMs) {
+  const headers = { "Content-Type": "application/json", Authorization: "Bearer " + key };
+  Object.assign(headers, extra || {});
+  const r = await fetch(url, {
+    method: "POST", headers,
+    body: JSON.stringify({ model, messages: msgs, max_tokens: 2048, temperature: 0.7, stream: true }),
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  if (!r.ok || !r.body) throw new Error("stream " + r.status + " " + (await r.text()).slice(0, 120));
+  return new Response(r.body, { headers: sseHeaders() });
+}
+
+async function handleChatStream(env, body) {
+  const parsed = splitMessages(body.messages);
+  if (!parsed.turns.length) throw new Error("no messages");
+  const built = await buildSystem(env, parsed);
+  if (parsed.images.length) {
+    const v = await callGemini(env, built.system, parsed.turns, parsed.images);
+    return sseFromText(v.text);
+  }
+  const msgs = [];
+  if (built.system) msgs.push({ role: "system", content: built.system });
+  for (const t of parsed.turns) msgs.push({ role: t.role, content: t.text });
+  const chain = built.sources.length ? ["gemini", "groq", "openrouter", "cf"] : ["groq", "gemini", "openrouter", "cf"];
+  const notes = [];
+  for (const step of chain) {
+    try {
+      if (step === "groq") {
+        if (!env.GROQ_KEY) continue;
+        for (const m of [GROQ_MODEL, GROQ_ALT]) {
+          try { return await streamCompatible("https://api.groq.com/openai/v1/chat/completions", env.GROQ_KEY, null, m, msgs, 20000); }
+          catch (e) { notes.push(String(e.message || e).slice(0, 120)); }
+        }
+        continue;
+      }
+      if (step === "openrouter") {
+        if (!env.OPENROUTER_KEY) continue;
+        try {
+          return await streamCompatible("https://openrouter.ai/api/v1/chat/completions", env.OPENROUTER_KEY,
+            { "HTTP-Referer": "https://chatxm.app", "X-Title": "Chat Xm" }, OR_MODEL, msgs, 20000);
+        } catch (e) { notes.push(String(e.message || e).slice(0, 120)); continue; }
+      }
+      if (step === "gemini") {
+        const one = await callGemini(env, built.system, parsed.turns, []);
+        if (one && one.text) return sseFromText(one.text);
+      }
+      if (step === "cf") {
+        const one = await callWorkersAI(env, built.system, parsed.turns);
+        if (one && one.text) return sseFromText(one.text);
+      }
+    } catch (e) { notes.push(String(e.message || e).slice(0, 120)); }
+  }
+  return sseFromText("مش قادر أوصل للخدمة دلوقتي. جرّب تاني بعد لحظة.");
+}
+
 function hasArabic(s) { return /[\u0600-\u06FF]/.test(String(s || "")); }
 
-async function toEnglishPrompt(env, prompt) {
-  if (!hasArabic(prompt) || !env.GEMINI_KEY) return prompt;
+const IMG_NEG = "text, letters, watermark, logo, signature, blurry, low quality, jpeg artifacts, distorted, deformed, extra fingers, bad anatomy, duplicate, cropped, frame, border, collage, abstract noise";
+
+const IMG_SYS = "You are an image prompt engineer. Turn the user's idea (any language) into ONE detailed English text-to-image prompt: main subject, what it is doing, setting, style, lighting, colors, camera or composition, and high detail. Keep it under 55 words, comma separated, no quotes, no explanation, no negative words.";
+
+async function expandImagePrompt(env, prompt) {
+  const raw = String(prompt || "").slice(0, 900);
+  const ask = hasArabic(raw) ? "الوصف: " + raw : raw;
   try {
-    const r = await callGemini(env, "You rewrite image prompts in English. Reply with ONLY the English image prompt, no quotes, no explanation.", [{ role: "user", text: prompt }], []);
+    const r = await callGemini(env, IMG_SYS, [{ role: "user", text: ask }], []);
     const t = String(r.text || "").trim().replace(/^["'`]+|["'`]+$/g, "").replace(/\s+/g, " ");
-    if (t.length > 3 && !hasArabic(t)) return t.slice(0, 800);
+    if (t.length > 8) return t.slice(0, 700);
   } catch (e) {}
-  return prompt;
+  try {
+    const r = await callGroq(env, IMG_SYS, [{ role: "user", text: ask }]);
+    const t = String(r.text || "").trim().replace(/^["'`]+|["'`]+$/g, "").replace(/\s+/g, " ");
+    if (t.length > 8) return t.slice(0, 700);
+  } catch (e) {}
+  return raw;
+}
+
+function b64FromAny(out) {
+  if (!out) return "";
+  if (typeof out === "string") return out;
+  if (typeof out.image === "string") return out.image;
+  if (out.result && typeof out.result.image === "string") return out.result.image;
+  return "";
+}
+
+async function streamToB64(out) {
+  if (!out || typeof out.getReader !== "function") return "";
+  const reader = out.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const r = await reader.read();
+    if (r.done) break;
+    chunks.push(r.value); total += r.value.length;
+  }
+  const bytes = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { bytes.set(c, off); off += c.length; }
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function bytesToB64(bytes) {
+  let s = "";
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(s);
+}
+
+async function pollinationsImage(prompt, seed) {
+  const q = encodeURIComponent(String(prompt || "").slice(0, 480));
+  const url = "https://image.pollinations.ai/prompt/" + q + "?width=1024&height=1024&nologo=true&seed=" + seed;
+  const r = await fetch(url, {
+    headers: { Referer: "https://chatxm.app", "User-Agent": "ChatXm/1.0" },
+    signal: AbortSignal.timeout(70000)
+  });
+  if (!r.ok) throw new Error("pollinations " + r.status);
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (bytes.length < 5000) throw new Error("pollinations tiny " + bytes.length);
+  return bytesToB64(bytes);
+}
+
+async function genImage(env, prompt, neg) {
+  const models = ["@cf/black-forest-labs/flux-1-schnell", "@cf/stabilityai/stable-diffusion-xl-base-1.0"];
+  const errors = [];
+  for (const model of models) {
+    const seed = Math.floor(Math.random() * 1000000);
+    const tries = [
+      { prompt, negative_prompt: neg, steps: 8, seed },
+      { prompt, seed },
+      { prompt }
+    ];
+    for (const input of tries) {
+      try {
+        const out = await env.AI.run(model, input);
+        let b64 = b64FromAny(out);
+        if (!b64) b64 = await streamToB64(out);
+        if (b64 && b64.length > 2000) return { b64, model };
+        errors.push(model + " empty");
+      } catch (e) {
+        errors.push(model + " " + String((e && e.message) || e).slice(0, 100));
+      }
+    }
+  }
+  try {
+    const pol = await pollinationsImage(prompt, Math.floor(Math.random() * 1000000));
+    return { b64: pol, model: "pollinations:sana" };
+  } catch (e) {
+    errors.push("pollinations " + String((e && e.message) || e).slice(0, 80));
+  }
+  throw new Error("IMAGE_FAILED: " + errors.slice(0, 5).join(" | "));
 }
 
 async function handleImage(env, body) {
   if (!env.AI) throw new Error("no ai binding");
   const prompt = String(body.prompt || "").slice(0, 900);
-  if (!prompt) throw new Error("empty prompt");
-  const english = await toEnglishPrompt(env, prompt);
-  const out = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: english, steps: 4 });
-  const b64 = out && (out.image || (out.result && out.result.image));
-  if (!b64) throw new Error("image empty");
-  return { b64, prompt: english };
+  if (!prompt.trim()) throw new Error("empty prompt");
+  const english = await expandImagePrompt(env, prompt);
+  const out = await genImage(env, english, IMG_NEG);
+  return { b64: out.b64, model: out.model, prompt: english };
 }
 
 export default {
@@ -268,6 +639,10 @@ export default {
         return json({ error: { message: "bad json" } }, 400);
       }
       if (JSON.stringify(body).length > 900000) return json({ error: { message: "PAYLOAD_TOO_LARGE" } }, 413);
+      if (body.stream) {
+        try { return await handleChatStream(env, body); }
+        catch (e) { return json({ error: { message: String(e.message || e) } }, 502); }
+      }
       try {
         const out = await handleChat(env, body);
         return json({
@@ -281,6 +656,13 @@ export default {
       } catch (e) {
         return json({ error: { message: String(e.message || e) } }, 502);
       }
+    }
+    if (request.method === "GET" && url.pathname === "/v1/search") {
+      const q = url.searchParams.get("q") || "";
+      if (!q) return json({ error: { message: "q required" } }, 400);
+      let rows = [];
+      try { rows = await retrieve(q); } catch (e) {}
+      return json({ q, count: rows.length, results: rows });
     }
     if (request.method === "GET" && url.pathname === "/v1/diag") {
       const out = { gemini_winner: GEMINI_WINNER };
@@ -306,7 +688,7 @@ export default {
       try { body = await request.json(); } catch (e) { return json({ error: { message: "bad json" } }, 400); }
       try {
         const out = await handleImage(env, body);
-        return json({ created: Date.now(), model: "flux-1-schnell", data: [{ b64_json: out.b64 }] });
+        return json({ created: Date.now(), model: out.model, prompt: out.prompt, data: [{ b64_json: out.b64 }] });
       } catch (e) {
         return json({ error: { message: String(e.message || e) } }, 502);
       }
