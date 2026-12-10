@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="xm_bg">#07060F</color>
+    <color name="xm_gold">#F5C542</color>
+
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/xm_bg</item>
+        <item name="android:statusBarColor">@color/xm_bg</item>
+        <item name="android:navigationBarColor">@color/xm_bg</item>
+        <item name="android:colorAccent">@color/xm_gold</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
