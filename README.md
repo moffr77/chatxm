@@ -24,6 +24,16 @@ no card, no API key inside the app.
 Everything the user sees is in Arabic. System errors and raw exceptions are never shown:
 failures become a short Arabic line.
 
+## What's new in 1.8
+
+* Answers show their formatting while they stream: headings and bold appear as the words
+  arrive instead of after the last token.
+* Long conversations keep their thread: the opening question plus a digest of up to 24 later
+  turns travels with the request, capped so requests stay small.
+* The "slow service" hint comes after 5 seconds instead of 8.
+* Tapping "new chat" on a blank chat reuses it instead of leaving empty chats in the list.
+* Deleting a conversation or a saved reply can be undone from the banner.
+
 ## Free limits (as of 10 Dec 2026)
 
 * Pollinations anonymous image: **1 image / 45 s per IP**.

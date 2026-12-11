@@ -1,0 +1,22 @@
+const puppeteer=require('puppeteer-core');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const S='/tmp/stream'; require('fs').mkdirSync(S,{recursive:true});
+const URL='file://'+process.env.HOME+'/chatxm/assets/www/index.html';
+const PARTS=['## خطة يوم في القاهرة\n\n','**الصبح**: اتمشى في وسط البلد. ','خد فطار عند عبود. ','\n\n**بعد الضهر**: ','زيارة المتحف المصري. ','\n\n**بالليل**: عشا كشري '];
+(async()=>{
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox','--allow-file-access-from-files','--lang=ar-EG']});
+const p=await b.newPage(); await p.setViewport({width:412,height:915,deviceScaleFactor:2});
+await p.goto(URL,{waitUntil:'domcontentloaded'}); await p.evaluate(()=>localStorage.clear()); await p.reload({waitUntil:'domcontentloaded'});
+await p.waitForFunction(()=>document.querySelector('#scr-chat').classList.contains('active'),{timeout:8000}); await sleep(300);
+await p.evaluate((PARTS)=>{window.fetch=function(){const enc=new TextEncoder(); let i=0;
+  const st=new ReadableStream({start(c){ const t=setInterval(()=>{ if(i>=PARTS.length){c.enqueue(enc.encode('data: [DONE]\n\n')); c.close(); clearInterval(t); return;} c.enqueue(enc.encode('data: '+JSON.stringify({choices:[{delta:{content:PARTS[i]}}]})+'\n\n')); i++; },450); }});
+  return Promise.resolve(new Response(st,{status:200,headers:{'content-type':'text/event-stream'}}));};},PARTS);
+await p.evaluate(()=>window.__xm.send('خططلي يوم في القاهرة'));
+await sleep(1600);
+await p.screenshot({path:S+'/mid-stream.png'});
+const mid = await p.evaluate(()=>{const b=document.querySelector('#msgs .msg.ai .bubble'); return {html:b?b.innerHTML.slice(0,120):'', hasBold:b?/<b>/.test(b.innerHTML):false};});
+await p.waitForFunction(()=>!document.querySelector('#btn-send').classList.contains('stop'),{timeout:20000});
+await sleep(400);
+await p.screenshot({path:S+'/after.png'});
+console.log(JSON.stringify({mid}));
+await b.close();})();

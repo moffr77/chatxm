@@ -447,6 +447,8 @@
      CHAT
      ========================================================= */
   function newChat(silent) {
+    /* already on a fresh chat: reuse it instead of piling up empty ones */
+    if (!silent && cur && (!cur.msgs || !cur.msgs.length)) { renderMsgs(); route('chat'); return; }
     cur = { id: uid(), title: 'محادثة جديدة', msgs: [], model: S.model, ts: Date.now() };
     CHATS.unshift(cur);
     if (CHATS.length > 40) CHATS.length = 40;
@@ -653,10 +655,24 @@
       var del = document.createElement('button'); del.className = 'x danger'; setIco(del, ICO.x, 'حذف');
       del.setAttribute('aria-label', 'امسح');
       del.onclick = function () {
+        var gone = c, at = CHATS.indexOf(c);
         CHATS = CHATS.filter(function (x) { return x.id !== c.id; });
         save('xm.chats', CHATS);
-        if (cur && cur.id === c.id) { cur = null; ensureChat(); renderMsgs(); }
-        renderChats(); toast('اتمسحت');
+        var wasOpen = !!(cur && cur.id === gone.id);
+        var placeholder = null;
+        if (wasOpen) { cur = null; ensureChat(); placeholder = cur; renderMsgs(); }
+        renderChats();
+        toastAction('اتمسحت المحادثة', 'رجّع', function () {
+          /* drop the blank chat that took its place, so undo restores one chat, not two */
+          if (placeholder && (!placeholder.msgs || !placeholder.msgs.length)) {
+            CHATS = CHATS.filter(function (x) { return x !== placeholder; });
+          }
+          CHATS.splice(Math.max(0, at), 0, gone);
+          save('xm.chats', CHATS);
+          if (wasOpen) { cur = gone; renderMsgs(); }
+          renderChats();
+          toast('رجعت تاني');
+        });
       };
       d.appendChild(ii); d.appendChild(it); d.appendChild(ren); d.appendChild(del);
       box.appendChild(d);
@@ -728,11 +744,20 @@
     var msgs = all.slice(-WIN);
     /* older turns keep their thread as a compact digest instead of being dropped */
     if (older.length) {
-      var digest = older.slice(-14).map(function (m) {
-        var t = String(m.c || '').replace(/\s+/g, ' ').slice(0, 130);
-        return (m.r === 'ai' ? 'المساعد: ' : 'المستخدم: ') + t;
-      }).join(' | ');
-      out.push({ role: 'system', content: 'سياق أقدم من نفس المحادثة (ملخص مختصر — استخدمه لو المستخدم أشار لحاجة قديمة، ومتعتمدش عليه كأنه رسالة جديدة): ' + digest });
+      /* keep the thread's starting point plus a compact digest of what came after it */
+      var topic = older.filter(function (m) { return m.r !== 'ai'; })[0];
+      var rest = older.slice(-24);
+      var digest = '', budget = 1900;
+      for (var i = 0; i < rest.length; i++) {
+        var m2 = rest[i];
+        if (topic && m2 === topic) continue;
+        var t = String(m2.c || '').replace(/\s+/g, ' ').slice(0, 90);
+        var line = (m2.r === 'ai' ? 'المساعد: ' : 'المستخدم: ') + t;
+        if (digest.length + line.length > budget) break;
+        digest += (digest ? ' | ' : '') + line;
+      }
+      var head = topic ? 'بداية المحادثة: ' + String(topic.c || '').replace(/\s+/g, ' ').slice(0, 220) + '. ' : '';
+      out.push({ role: 'system', content: 'سياق أقدم من نفس المحادثة (ملخص مختصر — استخدمه لو المستخدم أشار لحاجة قديمة، ومتعتمدش عليه كأنه رسالة جديدة): ' + head + digest });
     }
     msgs.forEach(function (m) {
       if (m.r === 'ai') out.push({ role: 'assistant', content: m.c });
@@ -858,12 +883,18 @@
     busy = true; setSendState();
     var slowT = setTimeout(function () {
       if (busy && !liveText) toast('الخدمة بطيئة شوية النهاردة، استحملني لحظة…');
-    }, 8000);
+    }, 5000);
     var typing = document.createElement('div'); typing.className = 'msg ai new';
     typing.innerHTML = '<div class="bubble"><div class="typing"><i></i><i></i><i></i></div></div>';
     $('#msgs').appendChild(typing); scrollDown();
 
-    var liveBox = null, liveText = '';
+    var liveBox = null, liveText = '', mdAt = 0, mdTimer = null;
+    function paintMarkdown() {
+      if (!liveBox) return;
+      var b = liveBox.firstChild;
+      if (b) b.innerHTML = md(liveText);
+      mdAt = Date.now();
+    }
     function onDelta(piece) {
       liveText += piece;
       if (!liveBox) {
@@ -872,15 +903,19 @@
         liveBox.innerHTML = '<div class="bubble"></div>';
         $('#msgs').appendChild(liveBox);
       }
+      /* words appear instantly, formatting catches up a few times a second */
       var b = liveBox.firstChild;
       if (b) b.textContent = liveText;
+      var since = Date.now() - mdAt;
+      if (since > 110) { if (mdTimer) { clearTimeout(mdTimer); mdTimer = null; } paintMarkdown(); }
+      else if (!mdTimer) { mdTimer = setTimeout(function () { mdTimer = null; paintMarkdown(); }, 110 - since); }
       if (nearBottom()) scrollDown(); else syncToBottom();
     }
     chatCompleteRetry(historyForApi(), {
       model: 'xm-smart', onDelta: onDelta,
       streamedSome: function () { return !!liveText; },
       onRetry: function () {
-        liveText = '';
+        liveText = ''; if (mdTimer) { clearTimeout(mdTimer); mdTimer = null; }
         if (liveBox && liveBox.parentNode) liveBox.parentNode.removeChild(liveBox);
         liveBox = null;
         if (!typing.parentNode) $('#msgs').appendChild(typing);
@@ -890,6 +925,7 @@
       var answer = cleanText((res && res.text) || liveText || '');
       if (!answer) answer = 'مفيش رد واضح من الخدمة. جرّب تسأل تاني.';
       clearTimeout(slowT);
+      if (mdTimer) { clearTimeout(mdTimer); mdTimer = null; }
       if (typing.parentNode) typing.parentNode.removeChild(typing);
       if (liveBox && liveBox.parentNode) liveBox.parentNode.removeChild(liveBox);
       progressHide();
@@ -1517,7 +1553,14 @@
       var d = document.createElement('div'); d.className = 'item';
       d.innerHTML = '<div class="ii">' + ICO.star + '</div><div class="it"><div class="d" style="max-height:70px">' + esc(plain(f.t).slice(0, 180)) + '</div></div>';
       var del = document.createElement('button'); del.className = 'x'; setIco(del, ICO.x, 'حذف');
-      del.onclick = function () { FAVS = FAVS.filter(function (x) { return x.id !== f.id; }); save('xm.favs', FAVS); renderFavs(); };
+      del.onclick = function () {
+        var gone = f, at = FAVS.indexOf(f);
+        FAVS = FAVS.filter(function (x) { return x.id !== f.id; });
+        save('xm.favs', FAVS); renderFavs();
+        toastAction('اتشالت من المحفوظات', 'رجّع', function () {
+          FAVS.splice(Math.max(0, at), 0, gone); save('xm.favs', FAVS); renderFavs(); toast('رجعت تاني');
+        });
+      };
       d.appendChild(del); box.appendChild(d);
     });
   }
