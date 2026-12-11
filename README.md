@@ -24,15 +24,14 @@ no card, no API key inside the app.
 Everything the user sees is in Arabic. System errors and raw exceptions are never shown:
 failures become a short Arabic line.
 
-## What's new in 1.8
+## What's new in 1.9
 
-* Answers show their formatting while they stream: headings and bold appear as the words
-  arrive instead of after the last token.
-* Long conversations keep their thread: the opening question plus a digest of up to 24 later
-  turns travels with the request, capped so requests stay small.
-* The "slow service" hint comes after 5 seconds instead of 8.
-* Tapping "new chat" on a blank chat reuses it instead of leaving empty chats in the list.
-* Deleting a conversation or a saved reply can be undone from the banner.
+* The Android back key closes what is open (sheet, image mode, preview, a running answer)
+  and only leaves the app on a second press, with a short Arabic hint on the first.
+* Copy and share strip the markdown, so a shared answer no longer arrives full of
+  asterisks and hashes.
+* After a network failure the app listens for the phone coming back online and re-sends the
+  question once by itself.
 
 ## Free limits (as of 10 Dec 2026)
 

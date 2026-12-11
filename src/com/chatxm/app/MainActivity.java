@@ -20,6 +20,7 @@ import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.util.Base64;
 import android.util.Log;
+import android.widget.Toast;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
@@ -401,12 +402,27 @@ public class MainActivity extends Activity {
     @Override
     public boolean onKeyDown(int code, KeyEvent ev) {
         if (code == KeyEvent.KEYCODE_BACK) {
-            long now = System.currentTimeMillis();
-            if (now - lastBack < 2000) { finish(); return true; }
-            lastBack = now;
-            js("(function(){try{var s=document.querySelector('.screen.active');"
-                    + "if(s&&s.id!=='scr-chat'){window.__xm&&window.__xm.route('chat');return;} }catch(e){}"
-                    + "})()");
+            /* let the page close its own sheet or preview first; only leave the app when it has nothing to close */
+            final long now = System.currentTimeMillis();
+            final boolean second = (now - lastBack) < 2000;
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        web.evaluateJavascript("(window.__xm && window.__xm.back) ? window.__xm.back() : 'exit'",
+                            new android.webkit.ValueCallback<String>() {
+                                public void onReceiveValue(String value) {
+                                    String v = value == null ? "" : value.replace("\"", "");
+                                    if (v.equals("handled")) { lastBack = 0L; return; }
+                                    if (second) { finish(); return; }
+                                    lastBack = now;
+                                    try { Toast.makeText(MainActivity.this, "دوس رجوع تاني عشان تخرج", Toast.LENGTH_SHORT).show(); } catch (Throwable t) {}
+                                }
+                            });
+                    } catch (Throwable t) {
+                        if (second) finish(); else lastBack = now;
+                    }
+                }
+            });
             return true;
         }
         return super.onKeyDown(code, ev);

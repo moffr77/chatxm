@@ -588,6 +588,17 @@
     if (d < 604800) return 'من ' + Math.floor(d / 86400) + ' يوم';
     return new Date(ts || Date.now()).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
   }
+  /* text he can paste into WhatsApp without asterisks and hashes */
+  function readable(t) {
+    return String(t || '')
+      .replace(/```[a-zA-Z]*\n?([\s\S]*?)```/g, '$1')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      .replace(/^#{1,6}\s*/gm, '')
+      .replace(/^[-*]\s+/gm, '• ')
+      .trim();
+  }
+
   /* previews show plain words, never raw markdown */
   function plain(t) {
     return String(t || '')
@@ -967,6 +978,16 @@
       }
       pushMsg('ai', msg, { err: true });
       renderMsgs(); scrollDown();
+      /* a phone that just came back on the network should not need him to retype */
+      if (code === 'net' && !STOPPED) {
+        var retryOnOnline = function () {
+          window.removeEventListener('online', retryOnOnline);
+          toast('رجعت الشبكة — بجرب تاني');
+          setTimeout(function () { send(text); }, 400);
+        };
+        window.addEventListener('online', retryOnOnline);
+        setTimeout(function () { window.removeEventListener('online', retryOnOnline); }, 120000);
+      }
     }).then(function () {
       busy = false; setSendState();
     });
@@ -1669,12 +1690,13 @@
       var tools = b.parentNode;
       var txt = (tools && tools.dataset.text) || '';
       if (b.dataset.act === 'copy') {
-        if (N && N.copy) N.copy(txt);
-        else if (navigator.clipboard) navigator.clipboard.writeText(txt);
+        var clean = readable(txt);
+        if (N && N.copy) N.copy(clean);
+        else if (navigator.clipboard) navigator.clipboard.writeText(clean);
         toast('اتنسخ');
       } else if (b.dataset.act === 'fav') addFav(txt);
       else if (b.dataset.act === 'speak') speak(txt);
-      else if (b.dataset.act === 'share') shareText(txt);
+      else if (b.dataset.act === 'share') shareText(readable(txt));
       else if (b.dataset.act === 'regen') {
         var msgEl = b.closest('.msg');
         var idx = msgEl ? parseInt(msgEl.dataset.i, 10) : -1;
@@ -1714,6 +1736,15 @@
 
   /* test hooks */
   window.__xm = {
+    /* the Android back key asks the page first: close what is open, else leave */
+    back: function () {
+      var m = document.querySelector('#sheet-mask');
+      if (m && m.classList.contains('on')) { closeSheets(); return 'handled'; }
+      if (IMG_MODE) { setImgMode(false); return 'handled'; }
+      if (PENDING_IMG) { showPreview(null); return 'handled'; }
+      if (busy) { stopGeneration(); setSendState(); return 'handled'; }
+      return 'exit';
+    },
     state: function () { return { settings: S, chats: CHATS, favs: FAVS, files: FILES }; },
     send: send, route: route, chatComplete: chatComplete, md: md, genImage: genImage,
     extractText: extractText, addFile: addFile, openSheet: openSheet, closeSheets: closeSheets,
