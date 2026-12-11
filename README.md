@@ -24,14 +24,12 @@ no card, no API key inside the app.
 Everything the user sees is in Arabic. System errors and raw exceptions are never shown:
 failures become a short Arabic line.
 
-## What's new in 1.9
+## What's new in 1.10
 
-* The Android back key closes what is open (sheet, image mode, preview, a running answer)
-  and only leaves the app on a second press, with a short Arabic hint on the first.
-* Copy and share strip the markdown, so a shared answer no longer arrives full of
-  asterisks and hashes.
-* After a network failure the app listens for the phone coming back online and re-sends the
-  question once by itself.
+* Conversations are ordered by their newest message, so the one just used is at the top.
+* Searching the chat list shows the sentence that matched, not just the last message.
+* The mic shows a listening state: the button turns red and reads "بسمعك", and the composer
+  says "بسمعك… اتكلم" until the recogniser returns.
 
 ## Free limits (as of 10 Dec 2026)
 

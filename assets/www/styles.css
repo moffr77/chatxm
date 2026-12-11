@@ -953,3 +953,15 @@ html[data-theme="light"] {
 /* the toast is a banner under the header, where it covers nothing pressable */
 .toast { top: calc(64px + env(safe-area-inset-top)); bottom: auto; transform: translate(-50%, -10px); }
 .toast.on { transform: translate(-50%, 0); }
+
+/* listening state on the mic button and in the composer */
+.abtn.rec {
+  border-color: #e5484d; color: #fff;
+  background: rgba(229, 72, 77, .18);
+  box-shadow: 0 0 0 3px rgba(229, 72, 77, .14);
+}
+.abtn.rec svg { color: #ff6b70; animation: micPulse 1.1s ease-in-out infinite; }
+@keyframes micPulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+
+/* a search hit shows the line that matched */
+.list .it .d.hit { color: var(--accent); }

@@ -638,6 +638,15 @@
       box.innerHTML = '<div class="empty">مفيش محادثات قديمة لسه.<br>كل محادثة بتتحفظ لوحدها وترجع لها في أي وقت.</div>';
       return;
     }
+    list = list.slice().sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+    var hit = function (c) {
+      if (!q) return '';
+      for (var i = c.msgs.length - 1; i >= 0; i--) {
+        var t = String(c.msgs[i].c || '');
+        if (t.toLowerCase().indexOf(q) >= 0) return plain(t).slice(0, 60);
+      }
+      return '';
+    };
     list.forEach(function (c) {
       var d = document.createElement('div');
       d.className = 'item' + (cur && cur.id === c.id ? ' cur' : '');
@@ -646,7 +655,9 @@
       var it = document.createElement('div'); it.className = 'it';
       var nm = document.createElement('div'); nm.className = 'n'; nm.textContent = c.title || 'محادثة';
       var dd = document.createElement('div'); dd.className = 'd';
-      dd.textContent = plain(last.c).slice(0, 46) + ' · ' + relTime(c.ts);
+      var found = hit(c);
+      dd.textContent = found ? found : (plain(last.c).slice(0, 46) + ' · ' + relTime(c.ts));
+      if (found) dd.classList.add('hit');
       it.appendChild(nm); it.appendChild(dd);
       d.onclick = function (e) { if (e.target.closest('.x')) return; openChat(c.id); };
       var ren = document.createElement('button'); ren.className = 'x'; setIco(ren, ICO.pencil, 'اسم');
@@ -739,6 +750,7 @@
     var m = { r: role, c: text, t: Date.now() };
     if (extra) for (var k in extra) m[k] = extra[k];
     c.msgs.push(m);
+    c.ts = m.t;
     if (role === 'user' && c.title === 'محادثة جديدة') {
       c.title = text.replace(/\s+/g, ' ').slice(0, 40) || 'محادثة';
     }
@@ -1049,21 +1061,33 @@
   }
   function startVoice() {
     if (N && N.listen) {
-      try { N.listen(); toast('اتكلم دلوقتي…'); return; } catch (e) {}
+      try { N.listen(); setListening(true); return; } catch (e) {}
     }
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SR) {
       var r = new SR(); r.lang = 'ar-EG'; r.interimResults = false;
-      r.onresult = function (ev) { $('#input').value = ev.results[0][0].transcript; autoGrow(); send($('#input').value); };
-      r.onerror = function () { toast('مش قادر أسمع. جرّب تاني.'); };
-      try { r.start(); toast('اتكلم دلوقتي…'); return; } catch (e) {}
+      r.onresult = function (ev) { setListening(false); $('#input').value = ev.results[0][0].transcript; autoGrow(); send($('#input').value); };
+      r.onerror = function () { setListening(false); toast('مش قادر أسمع. جرّب تاني.'); };
+      r.onend = function () { setListening(false); };
+      try { r.start(); setListening(true); return; } catch (e) { setListening(false); }
     }
     toastAction('الصوت مش متاح على الجهاز ده. اكتب سؤالك، أو فعّل خدمة تحويل الكلام لنص.', 'افتح الإعدادات', function () {
       try { if (N && N.openVoiceSettings) N.openVoiceSettings(); } catch (e) {}
     }, 8000);
   }
+  function setListening(on) {
+    var mic = $('#btn-mic'); if (!mic) return;
+    mic.classList.toggle('rec', !!on);
+    var lbl = mic.querySelector('span');
+    if (lbl) lbl.textContent = on ? 'بسمعك' : 'صوت';
+    var inp = $('#input');
+    if (inp) inp.setAttribute('placeholder', on ? 'بسمعك… اتكلم' : 'اكتب رسالتك…');
+  }
+
   window.__voice = function (o) {
     o = o || {};
+    if (o.type === 'start') { setListening(true); return; }
+    setListening(false);
     if (o.type === 'result' && o.text) {
       $('#input').value = o.text; autoGrow();
       toast('سؤالك: ' + o.text.slice(0, 40));
