@@ -938,3 +938,18 @@ html[data-theme="light"] {
 .sheet-back { width: auto; height: auto; min-height: 38px; padding: 0 12px 0 10px; border-radius: 12px; gap: 6px; }
 .sheet-back svg { transform: rotate(180deg); }
 .sheet-head { gap: 10px; }
+
+/* the tagline is Arabic now: no uppercase, no latin metrics */
+.splash-tag {
+  font-family: var(--font); text-transform: none; letter-spacing: 0;
+  direction: rtl; unicode-bidi: isolate; font-size: 13.5px; font-weight: 600;
+}
+.ab-t { font-size: 13px; color: var(--text-2); }
+
+/* toast sits clear above the composer actions, never on top of a button */
+.toast { bottom: calc(158px + env(safe-area-inset-bottom)); }
+.toast.on { box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+
+/* the toast is a banner under the header, where it covers nothing pressable */
+.toast { top: calc(64px + env(safe-area-inset-top)); bottom: auto; transform: translate(-50%, -10px); }
+.toast.on { transform: translate(-50%, 0); }

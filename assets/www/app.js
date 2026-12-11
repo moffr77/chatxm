@@ -337,6 +337,8 @@
         var j = null;
         try { j = JSON.parse(t); } catch (e) {}
         if (!j) {
+          var fromStream = sseText(t);
+          if (fromStream) return { text: cleanText(fromStream) };
           var safe = cleanText(t);
           if (!safe) throw providerError(0, 'undecodable response');
           return { text: safe, raw: true };
@@ -349,6 +351,23 @@
       if (err && (err.code || err.status)) throw err;
       throw providerError(0, String(err && err.message || err));
     });
+  }
+
+  /* a service that answers a plain request with an event stream still yields text */
+  function sseText(t) {
+    if (!t || t.indexOf('data:') < 0) return '';
+    var out = '';
+    t.split(/\r?\n/).forEach(function (line) {
+      var m = line.match(/^data:\s*(.*)$/);
+      if (!m) return;
+      var d = m[1].trim();
+      if (!d || d === '[DONE]') return;
+      try {
+        var j = JSON.parse(d);
+        out += pickText(j) || (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content) || '';
+      } catch (e) {}
+    });
+    return out;
   }
 
   function pickText(j) {
@@ -567,6 +586,18 @@
     if (d < 604800) return 'من ' + Math.floor(d / 86400) + ' يوم';
     return new Date(ts || Date.now()).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
   }
+  /* previews show plain words, never raw markdown */
+  function plain(t) {
+    return String(t || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      .replace(/[*_#>]+/g, ' ')
+      .replace(/^\s*[-\u2022]\s+/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   /* small inline icons so list actions never depend on a font glyph */
   var ICO = {
     pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
@@ -602,7 +633,7 @@
       var it = document.createElement('div'); it.className = 'it';
       var nm = document.createElement('div'); nm.className = 'n'; nm.textContent = c.title || 'محادثة';
       var dd = document.createElement('div'); dd.className = 'd';
-      dd.textContent = (last.c || '').replace(/\s+/g, ' ').slice(0, 46) + ' · ' + relTime(c.ts);
+      dd.textContent = plain(last.c).slice(0, 46) + ' · ' + relTime(c.ts);
       it.appendChild(nm); it.appendChild(dd);
       d.onclick = function (e) { if (e.target.closest('.x')) return; openChat(c.id); };
       var ren = document.createElement('button'); ren.className = 'x'; setIco(ren, ICO.pencil, 'اسم');
@@ -1484,7 +1515,7 @@
     if (!FAVS.length) { box.innerHTML = '<div class="empty">مفيش محفوظات.<br>اضغط "حفظ" تحت أي رد.</div>'; return; }
     FAVS.forEach(function (f) {
       var d = document.createElement('div'); d.className = 'item';
-      d.innerHTML = '<div class="ii">' + ICO.star + '</div><div class="it"><div class="d" style="max-height:70px">' + esc(f.t.slice(0, 180)) + '</div></div>';
+      d.innerHTML = '<div class="ii">' + ICO.star + '</div><div class="it"><div class="d" style="max-height:70px">' + esc(plain(f.t).slice(0, 180)) + '</div></div>';
       var del = document.createElement('button'); del.className = 'x'; setIco(del, ICO.x, 'حذف');
       del.onclick = function () { FAVS = FAVS.filter(function (x) { return x.id !== f.id; }); save('xm.favs', FAVS); renderFavs(); };
       d.appendChild(del); box.appendChild(d);
