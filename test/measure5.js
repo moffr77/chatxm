@@ -1,0 +1,21 @@
+const puppeteer=require('puppeteer-core');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const S='/tmp/shots34'; require('fs').mkdirSync(S,{recursive:true});
+(async()=>{
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox','--allow-file-access-from-files','--lang=ar-EG']});
+const p=await b.newPage(); await p.setViewport({width:412,height:915,deviceScaleFactor:2});
+const errs=[]; p.on('pageerror',e=>errs.push(String(e).slice(0,160)));
+await p.goto('file://'+process.env.HOME+'/chatxm/assets/www/index.html',{waitUntil:'domcontentloaded'});
+await p.evaluate(()=>localStorage.clear()); await p.reload({waitUntil:'domcontentloaded'});
+await p.waitForFunction(()=>document.querySelector('#scr-chat').classList.contains('active'),{timeout:8000});
+await sleep(400);
+await p.evaluate(()=>document.querySelector('#btn-menu').click());
+await sleep(600);
+const on = await p.evaluate(()=>{const s=document.querySelector('#theme-switch');const r=s.getBoundingClientRect();const k=getComputedStyle(s,'::after');return {cls:s.className, w:r.width, tr:k.transform};});
+await p.screenshot({path:S+'/01-menu-dark-on.png'});
+await p.evaluate(()=>document.querySelector('[data-act="theme"]').click());
+await sleep(700);
+const off = await p.evaluate(()=>{const s=document.querySelector('#theme-switch');return {cls:s.className};});
+await p.screenshot({path:S+'/02-menu-light-off.png'});
+console.log(JSON.stringify({on,off,errs}));
+await b.close();})();

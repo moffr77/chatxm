@@ -461,8 +461,8 @@ body { transition: background .22s ease, color .22s ease; }
   transition: transform .18s ease, background .18s ease;
 }
 .switch.on { background: linear-gradient(135deg, var(--accent-2), var(--accent)); border-color: transparent; }
-.switch.on::after { background: #fff; transform: translateX(-18px); }
-html[dir="ltr"] .switch.on::after { transform: translateX(18px); }
+.switch.on::after { background: #fff; transform: translateX(-20px); }
+html[dir="ltr"] .switch.on::after { transform: translateX(20px); }
 
 .row-toggle {
   display: flex; align-items: center; justify-content: space-between;
@@ -924,3 +924,7 @@ html[data-theme="light"] {
 /* starter chips: an even 2x2 grid reads calmer than ragged rows */
 .ce-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 340px; }
 .ce-chip { justify-content: center; }
+
+/* rows that open a view carry a chevron so they read as pressable */
+.menu-item .chev { width: 18px; height: 18px; color: var(--text-3); margin-inline-start: auto; flex: 0 0 auto; }
+.menu-item .chev path { stroke-width: 1.9; }

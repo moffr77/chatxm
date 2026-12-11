@@ -1,0 +1,25 @@
+const puppeteer=require('puppeteer-core');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const S='/tmp/shots32'; require('fs').mkdirSync(S,{recursive:true});
+(async()=>{
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox','--allow-file-access-from-files','--lang=ar-EG']});
+const p=await b.newPage(); await p.setViewport({width:412,height:915,deviceScaleFactor:2});
+const errs=[]; p.on('pageerror',e=>errs.push(String(e).slice(0,160)));
+await p.goto('file://'+process.env.HOME+'/chatxm/assets/www/index.html',{waitUntil:'domcontentloaded'});
+await p.evaluate(()=>localStorage.clear()); await p.reload({waitUntil:'domcontentloaded'});
+await p.waitForFunction(()=>document.querySelector('#scr-chat').classList.contains('active'),{timeout:8000});
+await sleep(500);
+await p.screenshot({path:S+'/01-empty-dark.png'});
+const sendDim = await p.evaluate(()=>document.querySelector('#btn-send').className);
+await p.evaluate(()=>document.querySelector('[data-act="theme"]').click());
+await sleep(500);
+await p.screenshot({path:S+'/02-empty-light.png'});
+await p.evaluate(()=>document.querySelector('#btn-menu').click());
+await sleep(600);
+await p.screenshot({path:S+'/03-menu-light.png'});
+await p.evaluate(()=>document.querySelector('#menu-settings')?.click() || document.querySelector('[data-open="settings"]')?.click());
+await sleep(600);
+await p.screenshot({path:S+'/04-settings-light.png'});
+const btns = await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>({t:(b.textContent||'').trim().slice(0,18), w:Math.round(b.getBoundingClientRect().width), h:Math.round(b.getBoundingClientRect().height), hasSvg:!!b.querySelector('svg')})).filter(x=>!x.t || !x.hasSvg));
+console.log(JSON.stringify({sendDim, btns, errs}));
+await b.close();})();

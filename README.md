@@ -24,19 +24,6 @@ no card, no API key inside the app.
 Everything the user sees is in Arabic. System errors and raw exceptions are never shown:
 failures become a short Arabic line.
 
-## What's new in 1.7
-
-* Bundled IBM Plex Sans Arabic (OFL) so Arabic renders the same on every phone.
-* Conversation memory: the last 20 messages go to the model plus a short digest of up to
-  14 older turns, so a long chat keeps its thread.
-* One quiet automatic retry on a network error or a 5xx, with a short Arabic hint instead of
-  a dead bubble.
-* A partial answer is kept when the stream drops, marked "— الرد اتقطع هنا", with a
-  continue action. A "newest" button appears when you scroll up instead of yanking you down.
-* Image chain retries the Worker once before falling back, and the failure line is Arabic only.
-* Every control is a labelled button (icon + word), high contrast, with a visible edge or fill.
-* New app icon and a splash sequence; the chat screen fades in.
-
 ## Free limits (as of 10 Dec 2026)
 
 * Pollinations anonymous image: **1 image / 45 s per IP**.
@@ -52,7 +39,7 @@ No Gradle, no Android Studio. Requires `aapt2`, `d8`, `apksigner`, `zipalign` (A
 build-tools), a JDK, and `android.jar`:
 
 ```
-CHATXM_KS_PASS=<keystore password> bash build.sh     # produces ChatXm-<versionName>.apk
+CHATXM_KS_PASS=<keystore password> bash build.sh     # produces ChatXm-1.2.apk
 ```
 
 `build.sh` compiles resources with aapt2, links the manifest, compiles Java with the Eclipse
