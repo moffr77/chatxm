@@ -9,6 +9,7 @@ OUT=$PROJ/out
 KS=$PROJ/chatxm.keystore
 # signing keystore password comes from your environment; never commit it
 KSPASS=${CHATXM_KS_PASS:?set CHATXM_KS_PASS to the local keystore password}
+VN=$(grep -o 'versionName="[^"]*"' "$PROJ/AndroidManifest.xml" | head -1 | cut -d'"' -f2)
 
 cd "$PROJ"
 rm -rf "$OUT" gen
@@ -53,8 +54,8 @@ fi
 "$BT/apksigner" sign --ks "$KS" --ks-key-alias chatxm \
   --ks-pass "pass:$KSPASS" --key-pass "pass:$KSPASS" \
   --v1-signing-enabled true --v2-signing-enabled true \
-  --out "$PROJ/ChatXm-1.2.apk" "$OUT/aligned.apk"
+  --out "$PROJ/ChatXm-$VN.apk" "$OUT/aligned.apk"
 
 echo "--- done"
-ls -la "$PROJ/ChatXm-1.2.apk"
-"$BT/apksigner" verify --print-certs "$PROJ/ChatXm-1.2.apk" | head -5
+ls -la "$PROJ/ChatXm-$VN.apk"
+"$BT/apksigner" verify --print-certs "$PROJ/ChatXm-$VN.apk" | head -5

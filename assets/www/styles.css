@@ -4,7 +4,7 @@
    ========================================================= */
 
 :root {
-  --font: "Noto Naskh Arabic", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font: "PlexArabic", "Noto Naskh Arabic", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --radius-pill: 999px;
   --radius-card: 20px;
   --tap: 44px;
@@ -605,3 +605,322 @@ html[dir="ltr"] .switch.on::after { transform: translateX(18px); }
 }
 .sheet-search:focus { border-color: var(--accent); }
 .sheet-search::-webkit-search-cancel-button { filter: invert(.6); }
+
+/* =========================================================
+   ROUND: premium polish
+   ========================================================= */
+
+/* soft entrance for a message that just landed */
+@keyframes msgIn { from { opacity: 0; transform: translateY(9px) scale(.985); } to { opacity: 1; transform: none; } }
+.msg.new { animation: msgIn .34s cubic-bezier(.22,.9,.24,1) both; }
+
+/* theme extras: bubble gradient + quiet chip surface */
+html[data-theme="dark"] {
+  --bubble-me-a: #251c38;
+  --bubble-me-b: #1a1427;
+  --bubble-me-line: rgba(168, 85, 247, .22);
+  --chip: #15151b;
+}
+html[data-theme="light"] {
+  --bubble-me-a: #f5eeff;
+  --bubble-me-b: #eee4fd;
+  --bubble-me-line: #e3d6fb;
+  --chip: #f4f1fa;
+}
+
+/* the user bubble: quiet gradient, hairline highlight, tail on the right (RTL) */
+.msg.me .bubble {
+  background: linear-gradient(155deg, var(--bubble-me-a), var(--bubble-me-b));
+  border: 1px solid var(--bubble-me-line);
+  border-radius: 22px;
+  border-bottom-right-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .20);
+}
+html[data-theme="light"] .msg.me .bubble { box-shadow: 0 6px 18px rgba(60, 30, 110, .07); }
+
+.msg.ai .bubble { line-height: 1.9; }
+
+/* message tools: quiet chips instead of a loose text row */
+.msg-tools { flex-wrap: wrap; gap: 6px; padding: 9px 0 2px; }
+.msg-tools .mini {
+  padding: 6px 11px 6px 10px;
+  border-radius: 999px;
+  background: var(--chip);
+  border: 1px solid transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1;
+  gap: 6px;
+  transition: color .15s ease, border-color .15s ease, transform .12s ease;
+}
+.msg-tools .mini svg { width: 13px; height: 13px; }
+.msg-tools .mini:active { color: var(--accent); border-color: var(--bubble-me-line); transform: scale(.97); }
+
+/* image caption was an inline span, so its top border drew a short stray line */
+.bubble.bubble-img .cap {
+  display: block;
+  border-top: 1px solid var(--line);
+  background: var(--chip);
+  text-align: start;
+  padding: 10px 13px 11px;
+  line-height: 1.6;
+}
+
+/* typing pill */
+.typing { padding: 9px 13px; border-radius: 999px; background: var(--chip); }
+.typing i { width: 6px; height: 6px; }
+
+/* composer */
+.composer { border-radius: 24px; }
+.composer textarea { padding: 11px 6px; }
+.pill-main { box-shadow: 0 6px 18px var(--glow), inset 0 1px 0 rgba(255, 255, 255, .18); }
+
+/* empty state: starter chips */
+.ce-chips {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  justify-content: center; margin-top: 18px; max-width: 330px;
+}
+.ce-chip {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 9px 14px;
+  font: inherit; font-size: 13.5px;
+  transition: border-color .16s ease, color .16s ease, transform .12s ease;
+}
+.ce-chip:active { transform: scale(.97); border-color: var(--accent); color: var(--accent); }
+
+/* splash: mark lands, then the words */
+@keyframes markIn { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+.splash-mark {
+  animation: markIn .55s cubic-bezier(.2,.9,.3,1) both;
+  box-shadow: 0 0 0 1px rgba(168, 85, 247, .24), 0 18px 60px var(--glow), 0 0 120px rgba(168, 85, 247, .16);
+}
+.splash-title { animation: fadeUp .5s .12s cubic-bezier(.22,.9,.24,1) both; }
+.splash-tag { animation: fadeUp .5s .22s cubic-bezier(.22,.9,.24,1) both; }
+.splash-bar { animation: fadeUp .5s .3s cubic-bezier(.22,.9,.24,1) both; }
+
+/* empty state: centre the hero in the whole canvas, not just the top */
+.chat-empty { justify-content: center; padding-bottom: 0; }
+#msgs:empty { display: none; }
+
+/* composer focus: a hairline lift, not a halo */
+.composer:focus-within {
+  border-color: rgba(168, 85, 247, .45);
+  box-shadow: 0 0 0 2px rgba(168, 85, 247, .10), var(--shadow-pill);
+}
+
+/* a screen arriving fades in instead of cutting */
+@keyframes screenIn { from { opacity: 0; } to { opacity: 1; } }
+.screen.active { animation: screenIn .26s ease both; }
+
+/* jump to the newest message when he has scrolled up */
+.to-bottom {
+  position: absolute;
+  inset-inline-end: 16px;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  width: 38px; height: 38px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .32);
+  z-index: 20;
+  animation: fadeUp .2s ease both;
+}
+.to-bottom[hidden] { display: none; }
+.to-bottom svg { width: 18px; height: 18px; }
+.to-bottom:active { transform: scale(.94); color: var(--accent); }
+/* IBM Plex Sans Arabic (SIL Open Font License) - bundled so Arabic renders the same on every phone */
+@font-face {
+  font-family: "PlexArabic";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/plex-arabic-400-arabic.woff2) format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: "PlexArabic";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/plex-arabic-400-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "PlexArabic";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/plex-arabic-600-arabic.woff2) format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: "PlexArabic";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/plex-arabic-600-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "PlexArabic";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(fonts/plex-arabic-700-arabic.woff2) format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: "PlexArabic";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(fonts/plex-arabic-700-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* the sheet backdrop blurs the chat behind it */
+.sheet-mask { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+
+/* =========================================================
+   BUTTONS: every control carries an icon AND a written label,
+   high contrast, a clear edge or fill, and room to breathe.
+   ========================================================= */
+html[data-theme="dark"] {
+  --btn-bg: #1c1c25;
+  --btn-line: rgba(255, 255, 255, .24);
+  --btn-ink: #ffffff;
+  --btn-ico: #c9a6ff;
+  --btn-shadow: 0 2px 10px rgba(0, 0, 0, .38);
+}
+html[data-theme="light"] {
+  --btn-bg: #ffffff;
+  --btn-line: #d6cbe9;
+  --btn-ink: #17121f;
+  --btn-ico: #7c3aed;
+  --btn-shadow: 0 2px 9px rgba(40, 20, 80, .12);
+}
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--btn-line);
+  background: var(--btn-bg);
+  color: var(--btn-ink);
+  font: inherit; font-size: 14.5px; font-weight: 700; letter-spacing: .1px;
+  white-space: nowrap;
+  box-shadow: var(--btn-shadow);
+  transition: transform .12s ease, border-color .16s ease, background .16s ease;
+}
+.btn svg { width: 19px; height: 19px; color: var(--btn-ico); flex: 0 0 auto; }
+.btn:active { transform: scale(.97); border-color: var(--accent); }
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6px 18px var(--glow);
+}
+.btn-primary svg { color: #fff; }
+.btn[disabled] { opacity: .5; }
+
+/* header */
+.hbtn { min-height: 40px; padding: 0 12px; font-size: 13.5px; border-radius: 13px; }
+.hbtn svg { width: 18px; height: 18px; }
+
+/* composer: a labelled action row above the input */
+.composer-actions { display: flex; gap: 8px; padding: 0 2px 8px; }
+.abtn { flex: 1 1 0; min-height: 42px; font-size: 14px; padding: 0 8px; }
+.abtn svg { width: 18px; height: 18px; }
+
+.composer { padding: 6px 8px 6px 10px; }
+.composer textarea { padding: 10px 4px; }
+.pill-main {
+  width: auto; min-width: 104px; height: 46px;
+  padding: 0 16px; gap: 8px; border-radius: 23px;
+}
+.pill-main .lbl { font-size: 15px; font-weight: 800; }
+.pill-main.dim { opacity: .5; box-shadow: none; }
+.pill-main.stop { background: #e5484d; box-shadow: 0 4px 16px rgba(229, 72, 77, .4); }
+
+/* message tools */
+.msg-tools { gap: 8px; padding: 10px 0 2px; }
+.msg-tools .mini {
+  min-height: 38px;
+  padding: 8px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--btn-line);
+  background: var(--btn-bg);
+  color: var(--btn-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.msg-tools .mini svg { width: 16px; height: 16px; color: var(--btn-ico); }
+
+/* sheet back, preview, jump-to-newest, image-mode cancel */
+.sheet-back { min-height: 38px; padding: 0 12px; font-size: 13.5px; border-radius: 12px; }
+.sheet-back svg { width: 16px; height: 16px; }
+.preview-x { min-height: 38px; padding: 0 12px; font-size: 13.5px; border-radius: 12px; }
+.preview-send { min-height: 40px; padding: 0 16px; font-size: 14.5px; border-radius: 12px; }
+.to-bottom { width: auto; height: 40px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; }
+.to-bottom svg { width: 16px; height: 16px; }
+.ibtn { min-height: 34px; padding: 0 10px; font-size: 12.5px; border-radius: 10px; }
+.ibtn svg { width: 14px; height: 14px; }
+
+/* list row buttons and toast action */
+.list .x {
+  min-height: 38px; padding: 8px 12px;
+  border: 1px solid var(--btn-line);
+  background: var(--btn-bg); color: var(--btn-ink);
+  font-weight: 700; border-radius: 12px;
+}
+.toast .t-act { min-height: 38px; padding: 0 14px; border-radius: 12px; font-size: 13.5px; font-weight: 700; }
+
+/* starter chips keep their label readable */
+.ce-chip { min-height: 44px; font-size: 14px; padding: 0 14px; }
+
+/* message tools stay on one line and scroll sideways instead of stacking up */
+.msg-tools {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+.msg-tools::-webkit-scrollbar { display: none; }
+.msg-tools .mini { flex: 0 0 auto; min-height: 36px; padding: 7px 11px; font-size: 13px; }
+
+/* tool row: five equal cells, one line, labels always visible */
+.msg-tools { gap: 6px; }
+.msg-tools .mini {
+  flex: 1 1 0; min-width: 0; justify-content: center;
+  padding: 0 4px; min-height: 36px; font-size: 12.5px; gap: 4px;
+  white-space: nowrap;
+}
+.msg-tools .mini svg { width: 14px; height: 14px; }
+
+/* a short conversation sits above the composer instead of floating at the top */
+.msgs > :first-child { margin-top: auto; }
+
+/* disabled send: an outlined button that still reads as a button */
+.pill-main.dim {
+  background: transparent;
+  border: 1px solid var(--bubble-me-line);
+  color: var(--accent);
+  opacity: 1;
+  box-shadow: none;
+}
+.pill-main.dim .lbl { color: var(--accent); }
+.pill-main.dim svg { color: var(--accent); opacity: .8; }
+
+/* starter chips: an even 2x2 grid reads calmer than ragged rows */
+.ce-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 340px; }
+.ce-chip { justify-content: center; }

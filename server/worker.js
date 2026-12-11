@@ -29,8 +29,9 @@ const OR_MODELS = [
   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 ];
 const OR_MODEL = OR_MODELS[0];
+const MISTRAL_MODELS = ["mistral-small-latest", "open-mistral-nemo"];
 const CF_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-const WORKER_VERSION = "1.4.1";
+const WORKER_VERSION = "1.4.2";
 
 /* fast vs strong routing: short everyday questions go to the fast model, heavy ones start strong */
 const HARD_HINT = /(اشرح|اشرحي|فسر|فسري|حلل|حللي|قارن|قارني|اكتب كود|برمج|كود|خطة|خطه|دراسة|تحليل|معادلة|احسب|استنتج|explain|analy[sz]e|compare|code|debug|plan|derive|essay)/i;
@@ -407,6 +408,31 @@ async function callPollinationsText(env, sys, turns) {
   return { text, provider: "pollinations:text" };
 }
 
+async function callMistral(env, sys, turns, model) {
+  if (!env.MISTRAL_KEY) throw new Error("no mistral key");
+  const msgs = [];
+  if (sys) msgs.push({ role: "system", content: sys });
+  for (const t of turns) msgs.push({ role: t.role, content: t.text });
+  let lastErr = "mistral failed";
+  for (const m of model ? [model] : MISTRAL_MODELS) {
+    const r = await fetch("https://api.mistral.ai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.MISTRAL_KEY },
+      body: JSON.stringify({ model: m, messages: msgs, max_tokens: 2048, temperature: 0.7 }),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (r.ok) {
+      const j = await r.json();
+      const text = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+      if (text) return { text, provider: "mistral:" + m };
+      lastErr = "mistral empty";
+    } else {
+      lastErr = "mistral " + r.status + " " + (await r.text()).slice(0, 120);
+    }
+  }
+  throw new Error(lastErr);
+}
+
 async function callOpenRouterChain(env, sys, turns) {
   let lastErr = "openrouter failed";
   for (const m of OR_MODELS) {
@@ -462,10 +488,10 @@ async function handleChat(env, body) {
   const lastUser = String((turns.filter((t) => t.role === "user").pop() || {}).text || "");
   const needsSources = TIME_SENSITIVE.test(lastUser);
   const hard = difficulty(lastUser) === "hard";
-  if (model === "xm-oss") chain.push("groq", "openrouter", "cf");
-  else if (model === "xm-pro") chain.push("gemini", "groq", "openrouter", "cf");
-  else if (needsSources || hard) chain.push("gemini", "groq", "openrouter", "cf");
-  else chain.push("groq", "gemini", "openrouter", "cf");
+  if (model === "xm-oss") chain.push("groq", "mistral", "openrouter", "cf");
+  else if (model === "xm-pro") chain.push("gemini", "groq", "mistral", "openrouter", "cf");
+  else if (needsSources || hard) chain.push("gemini", "groq", "mistral", "openrouter", "cf");
+  else chain.push("groq", "gemini", "mistral", "openrouter", "cf");
 
   for (const step of chain) {
     if (!txtHealthy(step)) { notes.push(step + " dead"); continue; }
@@ -477,6 +503,7 @@ async function handleChat(env, body) {
       }
       if (step === "gemini") { const r = await callGemini(env, system, turns, []); txtMarkUp("gemini"); return { ...r, notes }; }
       if (step === "groq") { const r = await callGroq(env, system, turns); txtMarkUp("groq"); return { ...r, notes }; }
+      if (step === "mistral") { const r = await callMistral(env, system, turns); txtMarkUp("mistral"); return { ...r, notes }; }
       if (step === "openrouter") { const r = await callOpenRouterChain(env, system, turns); txtMarkUp("openrouter"); return { ...r, notes }; }
       if (step === "pollinations") { const r = await callPollinationsText(env, system, turns); return { ...r, notes }; }
       if (step === "cf") { const r = await callWorkersAI(env, system, turns); return { ...r, notes }; }
@@ -799,6 +826,7 @@ export default {
           gemini: !!env.GEMINI_KEY,
           groq: !!env.GROQ_KEY,
           openrouter: !!env.OPENROUTER_KEY,
+          mistral: !!env.MISTRAL_KEY,
           workers_ai: !!env.AI
         },
         image_models: IMG_MODELS.map((m) => m.id),
