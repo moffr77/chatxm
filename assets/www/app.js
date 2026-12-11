@@ -567,6 +567,15 @@
     if (d < 604800) return 'من ' + Math.floor(d / 86400) + ' يوم';
     return new Date(ts || Date.now()).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
   }
+  /* small inline icons so list actions never depend on a font glyph */
+  var ICO = {
+    pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+    x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+    list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h11M8 12h11M8 17h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="4.6" cy="7" r="1.3" fill="currentColor"/><circle cx="4.6" cy="12" r="1.3" fill="currentColor"/><circle cx="4.6" cy="17" r="1.3" fill="currentColor"/></svg>'
+  };
+  function setIco(btn, svg, label) { btn.innerHTML = svg + '<span>' + label + '</span>'; }
+
   function renderChats(query) {
     var box = $('#chat-list'); if (!box) return;
     box.innerHTML = '';
@@ -596,7 +605,7 @@
       dd.textContent = (last.c || '').replace(/\s+/g, ' ').slice(0, 46) + ' · ' + relTime(c.ts);
       it.appendChild(nm); it.appendChild(dd);
       d.onclick = function (e) { if (e.target.closest('.x')) return; openChat(c.id); };
-      var ren = document.createElement('button'); ren.className = 'x'; ren.textContent = '✎';
+      var ren = document.createElement('button'); ren.className = 'x'; setIco(ren, ICO.pencil, 'اسم');
       ren.setAttribute('aria-label', 'غيّر الاسم');
       ren.onclick = function () {
         var inp = document.createElement('input');
@@ -610,7 +619,7 @@
         inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); done(true); } if (e.key === 'Escape') done(false); };
         inp.onblur = function () { done(true); };
       };
-      var del = document.createElement('button'); del.className = 'x danger'; del.textContent = '✕';
+      var del = document.createElement('button'); del.className = 'x danger'; setIco(del, ICO.x, 'حذف');
       del.setAttribute('aria-label', 'امسح');
       del.onclick = function () {
         CHATS = CHATS.filter(function (x) { return x.id !== c.id; });
@@ -1181,9 +1190,9 @@
       var d = document.createElement('div'); d.className = 'item';
       d.innerHTML = '<div class="ii">' + (f.kind || 'FILE').slice(0, 4) + '</div>' +
         '<div class="it"><div class="n">' + esc(f.name) + '</div><div class="d">' + f.chars + ' حرف · ' + (f.kind || '') + '</div></div>';
-      var sum = document.createElement('button'); sum.className = 'x'; sum.textContent = 'لخّص';
+      var sum = document.createElement('button'); sum.className = 'x'; setIco(sum, ICO.list, 'لخّص');
       sum.onclick = function () { summarizeFile(f); };
-      var del = document.createElement('button'); del.className = 'x'; del.textContent = '✕';
+      var del = document.createElement('button'); del.className = 'x'; setIco(del, ICO.x, 'حذف');
       del.onclick = function () { FILES = FILES.filter(function (x) { return x.id !== f.id; }); save('xm.files', FILES); renderFiles(); };
       d.appendChild(sum); d.appendChild(del);
       box.appendChild(d);
@@ -1475,8 +1484,8 @@
     if (!FAVS.length) { box.innerHTML = '<div class="empty">مفيش محفوظات.<br>اضغط "حفظ" تحت أي رد.</div>'; return; }
     FAVS.forEach(function (f) {
       var d = document.createElement('div'); d.className = 'item';
-      d.innerHTML = '<div class="ii">★</div><div class="it"><div class="d" style="max-height:70px">' + esc(f.t.slice(0, 180)) + '</div></div>';
-      var del = document.createElement('button'); del.className = 'x'; del.textContent = '✕';
+      d.innerHTML = '<div class="ii">' + ICO.star + '</div><div class="it"><div class="d" style="max-height:70px">' + esc(f.t.slice(0, 180)) + '</div></div>';
+      var del = document.createElement('button'); del.className = 'x'; setIco(del, ICO.x, 'حذف');
       del.onclick = function () { FAVS = FAVS.filter(function (x) { return x.id !== f.id; }); save('xm.favs', FAVS); renderFavs(); };
       d.appendChild(del); box.appendChild(d);
     });

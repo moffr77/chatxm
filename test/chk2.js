@@ -1,0 +1,21 @@
+const puppeteer=require('puppeteer-core');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox','--allow-file-access-from-files','--force-device-scale-factor=2','--lang=ar-EG']});
+const p=await b.newPage(); await p.setViewport({width:412,height:915,deviceScaleFactor:2});
+await p.goto('file://'+process.env.HOME+'/chatxm/assets/www/index.html',{waitUntil:'domcontentloaded'});
+await p.evaluate(()=>localStorage.clear()); await p.reload({waitUntil:'domcontentloaded'});
+await p.waitForFunction(()=>document.querySelector('#scr-chat').classList.contains('active'),{timeout:8000});
+await sleep(400);
+await p.evaluate(()=>{const cs=[...document.querySelectorAll('#ce-chips .ce-chip')]; if(cs[1]) cs[1].click();});
+await sleep(250);
+await p.evaluate(()=>{document.querySelector('#input').value='';document.querySelector('#input').dispatchEvent(new Event('input'));});
+const pre = await p.evaluate(()=>document.querySelector('#btn-send').className);
+await p.evaluate(()=>{window.fetch=function(){const enc=new TextEncoder();const st=new ReadableStream({start(c){c.enqueue(enc.encode('data: '+JSON.stringify({choices:[{delta:{content:'أهلاً'}}]})+'\n\ndata: [DONE]\n\n'));c.close();}});return Promise.resolve(new Response(st,{status:200,headers:{'content-type':'text/event-stream'}}));};});
+await p.evaluate(()=>window.__xm.send('اقترحلي'));
+await p.waitForFunction(()=>!document.querySelector('#btn-send').classList.contains('stop'),{timeout:15000});
+await sleep(700);
+const post = await p.evaluate(()=>({cls:document.querySelector('#btn-send').className, val:document.querySelector('#input').value, focus:document.activeElement.id, bg:getComputedStyle(document.querySelector('#btn-send')).backgroundImage.slice(0,40)}));
+await p.screenshot({path:'/tmp/chk2.png'});
+console.log(JSON.stringify({pre,post}));
+await b.close();})();

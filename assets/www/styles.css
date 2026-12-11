@@ -4,7 +4,7 @@
    ========================================================= */
 
 :root {
-  --font: "PlexArabic", "Noto Naskh Arabic", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font: "PlexArabic", "Noto Naskh Arabic", "Noto Color Emoji", "Noto Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --radius-pill: 999px;
   --radius-card: 20px;
   --tap: 44px;
@@ -928,3 +928,13 @@ html[data-theme="light"] {
 /* rows that open a view carry a chevron so they read as pressable */
 .menu-item .chev { width: 18px; height: 18px; color: var(--text-3); margin-inline-start: auto; flex: 0 0 auto; }
 .menu-item .chev path { stroke-width: 1.9; }
+
+/* list action buttons: icon + word, never a bare glyph */
+.list .x { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; }
+.list .x svg { width: 14px; height: 14px; }
+.list .x span { white-space: nowrap; }
+
+/* sheet back button: label needs room, so let it size itself */
+.sheet-back { width: auto; height: auto; min-height: 38px; padding: 0 12px 0 10px; border-radius: 12px; gap: 6px; }
+.sheet-back svg { transform: rotate(180deg); }
+.sheet-head { gap: 10px; }
