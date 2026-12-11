@@ -1153,7 +1153,7 @@
         var d = j.data && j.data[0];
         var b64 = d && (d.b64_json || d.b64);
         if (!b64) throw new Error('image empty');
-        return 'data:image/jpeg;base64,' + b64;
+        return { src: 'data:image/jpeg;base64,' + b64, model: String(j.model || '') };
       });
     });
   }
@@ -1176,6 +1176,27 @@
       var t = cleanText(r && r.text || '').replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, ' ').trim();
       return t.length > 8 ? t.slice(0, 700) : String(p || '');
     }).catch(function () { return String(p || ''); });
+  }
+
+  /* free Pollinations pictures carry a small "pollinations.ai" badge in the bottom
+     right corner. Crop the bottom 7.5% off and stretch the rest back to the same
+     size, so the picture is the one the user asked for and the badge is gone. */
+  function stripBadge(src) {
+    return new Promise(function (res) {
+      var im = new Image();
+      im.onload = function () {
+        try {
+          var w = im.naturalWidth || 1024, h = im.naturalHeight || 1024;
+          var keep = Math.round(h * 0.925);
+          var c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(im, 0, 0, w, keep, 0, 0, w, h);
+          res(c.toDataURL('image/jpeg', 0.92));
+        } catch (e) { res(src); }
+      };
+      im.onerror = function () { res(src); };
+      im.src = src;
+    });
   }
 
   function pollImage(prompt) {
@@ -1217,7 +1238,11 @@
     var stage = onStage || function () {};
     if (!imgHealthy('worker')) return imageChainPoll(prompt, stage, 'worker down');
     return srvImage(prompt)
-      .then(function (src) { imgMarkUp('worker'); lastImageVia = 'workers-ai'; return src; })
+      .then(function (o) {
+        imgMarkUp('worker'); lastImageVia = 'workers-ai';
+        var raw = o && o.src ? o.src : o;
+        return /pollinations/i.test(String((o && o.model) || '')) ? stripBadge(raw) : raw;
+      })
       .catch(function (e1) {
         imgMarkDown('worker', 3);
         stage('المزوّد الأول مشغول — بجرّب مزوّد تاني…');
@@ -1235,7 +1260,8 @@
       return pollImage(en).catch(function () {
         return new Promise(function (r) { setTimeout(r, 1800); }).then(function () { return pollImage(en); });
       }).then(function (src) {
-        imgMarkUp('pollinations'); lastImageVia = 'pollinations'; return src;
+        imgMarkUp('pollinations'); lastImageVia = 'pollinations';
+        return stripBadge(src);
       });
     }).catch(function (e2) {
       imgMarkDown('pollinations', 3);

@@ -21,8 +21,29 @@ async function discoverGemini(env) {
 }
 const GROQ_MODEL = "openai/gpt-oss-20b";
 const GROQ_ALT = "llama-3.3-70b-versatile";
-const OR_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free";
+const OR_MODELS = [
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "nvidia/nemotron-3.5-lightning:free",
+  "meta/muse-ember-1.1:free",
+  "recursive/flint-v1.1:free",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+];
+const OR_MODEL = OR_MODELS[0];
 const CF_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const WORKER_VERSION = "1.4.1";
+
+/* fast vs strong routing: short everyday questions go to the fast model, heavy ones start strong */
+const HARD_HINT = /(اشرح|اشرحي|فسر|فسري|حلل|حللي|قارن|قارني|اكتب كود|برمج|كود|خطة|خطه|دراسة|تحليل|معادلة|احسب|استنتج|explain|analy[sz]e|compare|code|debug|plan|derive|essay)/i;
+
+function difficulty(text) {
+  const t = String(text || "");
+  let s = 0;
+  if (t.length > 220) s += 2; else if (t.length > 90) s += 1;
+  if (HARD_HINT.test(t)) s += 2;
+  if ((t.match(/[?؟]/g) || []).length > 1) s += 1;
+  if (/\d/.test(t) && /[+\-*/=]|احسب/.test(t)) s += 1;
+  return s >= 3 ? "hard" : "easy";
+}
 
 const MODELS = [
   { id: "xm-smart", object: "model", owned_by: "chatxm", description: "Gemini flash, fallback Groq / OpenRouter / Workers AI" },
@@ -238,6 +259,13 @@ function json(obj, status = 200) {
   });
 }
 
+/* clients only ever see a short code; the upstream text stays in the worker log */
+function errJson(e, fallbackCode) {
+  const code = (e && e.code) || fallbackCode || "upstream_error";
+  console.error("ERR " + code + " :: " + String((e && (e.detail || e.message)) || e).slice(0, 400));
+  return json({ error: { message: String(code).toUpperCase(), code } }, 502);
+}
+
 function tooFast(ip) {
   const now = Date.now();
   const win = 60 * 1000;
@@ -245,7 +273,7 @@ function tooFast(ip) {
   list.push(now);
   HITS.set(ip, list);
   if (HITS.size > 5000) HITS.clear();
-  return list.length > 40;
+  return list.length > 90;
 }
 
 function splitMessages(messages) {
@@ -352,13 +380,40 @@ async function callOpenRouter(env, sys, turns, model) {
       "X-Title": "Chat Xm"
     },
     body: JSON.stringify({ model: model || OR_MODEL, messages: msgs, max_tokens: 2048 }),
-    signal: AbortSignal.timeout(12000)
+    signal: AbortSignal.timeout(20000)
   });
   if (!r.ok) throw new Error("openrouter " + r.status + " " + (await r.text()).slice(0, 120));
   const j = await r.json();
   const text = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
   if (!text) throw new Error("openrouter empty");
   return { text, provider: "openrouter:" + (model || OR_MODEL) };
+}
+
+/* Pollinations text: keyless, so it keeps working when every keyed provider is out */
+async function callPollinationsText(env, sys, turns) {
+  const msgs = [];
+  if (sys) msgs.push({ role: "system", content: sys });
+  for (const t of turns) msgs.push({ role: t.role, content: t.text });
+  const r = await fetch("https://text.pollinations.ai/openai", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "openai", messages: msgs, max_tokens: 2048 }),
+    signal: AbortSignal.timeout(45000)
+  });
+  if (!r.ok) throw new Error("pollinations-text " + r.status + " " + (await r.text()).slice(0, 100));
+  const j = await r.json().catch(() => null);
+  const text = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  if (!text) throw new Error("pollinations-text empty");
+  return { text, provider: "pollinations:text" };
+}
+
+async function callOpenRouterChain(env, sys, turns) {
+  let lastErr = "openrouter failed";
+  for (const m of OR_MODELS) {
+    try { return await callOpenRouter(env, sys, turns, m); }
+    catch (e) { lastErr = String((e && e.message) || e); }
+  }
+  throw new Error(lastErr);
 }
 
 async function callWorkersAI(env, sys, turns) {
@@ -404,27 +459,43 @@ async function handleChat(env, body) {
   const chain = [];
   if (images.length) chain.push("gemini-vision");
   else if (false) chain.push("x");
-  const needsSources = TIME_SENSITIVE.test(String((turns.filter((t) => t.role === "user").pop() || {}).text || ""));
+  const lastUser = String((turns.filter((t) => t.role === "user").pop() || {}).text || "");
+  const needsSources = TIME_SENSITIVE.test(lastUser);
+  const hard = difficulty(lastUser) === "hard";
   if (model === "xm-oss") chain.push("groq", "openrouter", "cf");
-  else if (needsSources) chain.push("gemini", "groq", "openrouter", "cf");
+  else if (model === "xm-pro") chain.push("gemini", "groq", "openrouter", "cf");
+  else if (needsSources || hard) chain.push("gemini", "groq", "openrouter", "cf");
   else chain.push("groq", "gemini", "openrouter", "cf");
 
   for (const step of chain) {
+    if (!txtHealthy(step)) { notes.push(step + " dead"); continue; }
     try {
       if (step === "gemini-vision") {
         const r = await callGemini(env, system, turns, images);
+        txtMarkUp("gemini");
         return { ...r, notes };
       }
-      if (step === "gemini") return { ...(await callGemini(env, system, turns, [])), notes };
-      if (step === "groq") return { ...(await callGroq(env, system, turns)), notes };
-      if (step === "openrouter") return { ...(await callOpenRouter(env, system, turns)), notes };
-      if (step === "cf") return { ...(await callWorkersAI(env, system, turns)), notes };
+      if (step === "gemini") { const r = await callGemini(env, system, turns, []); txtMarkUp("gemini"); return { ...r, notes }; }
+      if (step === "groq") { const r = await callGroq(env, system, turns); txtMarkUp("groq"); return { ...r, notes }; }
+      if (step === "openrouter") { const r = await callOpenRouterChain(env, system, turns); txtMarkUp("openrouter"); return { ...r, notes }; }
+      if (step === "pollinations") { const r = await callPollinationsText(env, system, turns); return { ...r, notes }; }
+      if (step === "cf") { const r = await callWorkersAI(env, system, turns); return { ...r, notes }; }
     } catch (e) {
-      notes.push(String(e.message || e).slice(0, 160));
+      const msg = String((e && e.message) || e);
+      notes.push(msg.slice(0, 160));
+      noteProviderError(step, msg);
     }
   }
-  if (images.length) throw new Error("VISION_FAILED: " + notes.join(" | "));
-  throw new Error("all providers failed: " + notes.join(" | "));
+  if (images.length) {
+    const err = new Error("VISION_FAILED");
+    err.code = "vision_failed";
+    err.detail = notes.join(" | ");
+    throw err;
+  }
+  const err = new Error("ALL_PROVIDERS_FAILED");
+  err.code = "all_failed";
+  err.detail = notes.join(" | ");
+  throw err;
 }
 
 
@@ -468,10 +539,18 @@ async function handleChatStream(env, body) {
   const msgs = [];
   if (built.system) msgs.push({ role: "system", content: built.system });
   for (const t of parsed.turns) msgs.push({ role: t.role, content: t.text });
-  const chain = built.sources.length ? ["gemini", "groq", "openrouter", "cf"] : ["groq", "gemini", "openrouter", "cf"];
+  const lastUser = String((parsed.turns.filter((t) => t.role === "user").pop() || {}).text || "");
+  const chain = (built.sources.length || difficulty(lastUser) === "hard")
+    ? ["gemini", "groq", "openrouter", "cf"]
+    : ["groq", "gemini", "openrouter", "cf"];
   const notes = [];
   for (const step of chain) {
+    if (!txtHealthy(step)) { notes.push(step + " dead"); continue; }
     try {
+      if (step === "pollinations") {
+        const one = await callPollinationsText(env, built.system, parsed.turns);
+        if (one && one.text) return sseFromText(one.text);
+      }
       if (step === "groq") {
         if (!env.GROQ_KEY) continue;
         for (const m of [GROQ_MODEL, GROQ_ALT]) {
@@ -482,10 +561,13 @@ async function handleChatStream(env, body) {
       }
       if (step === "openrouter") {
         if (!env.OPENROUTER_KEY) continue;
-        try {
-          return await streamCompatible("https://openrouter.ai/api/v1/chat/completions", env.OPENROUTER_KEY,
-            { "HTTP-Referer": "https://chatxm.app", "X-Title": "Chat Xm" }, OR_MODEL, msgs, 20000);
-        } catch (e) { notes.push(String(e.message || e).slice(0, 120)); continue; }
+        for (const om of OR_MODELS) {
+          try {
+            return await streamCompatible("https://openrouter.ai/api/v1/chat/completions", env.OPENROUTER_KEY,
+              { "HTTP-Referer": "https://chatxm.app", "X-Title": "Chat Xm" }, om, msgs, 20000);
+          } catch (e) { notes.push(String((e && e.message) || e).slice(0, 120)); }
+        }
+        continue;
       }
       if (step === "gemini") {
         const one = await callGemini(env, built.system, parsed.turns, []);
@@ -495,7 +577,11 @@ async function handleChatStream(env, body) {
         const one = await callWorkersAI(env, built.system, parsed.turns);
         if (one && one.text) return sseFromText(one.text);
       }
-    } catch (e) { notes.push(String(e.message || e).slice(0, 120)); }
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      notes.push(msg.slice(0, 120));
+      noteProviderError(step, msg);
+    }
   }
   return sseFromText("مش قادر أوصل للخدمة دلوقتي. جرّب تاني بعد لحظة.");
 }
@@ -568,25 +654,112 @@ async function pollinationsImage(prompt, seed) {
   return bytesToB64(bytes);
 }
 
-async function genImage(env, prompt, neg) {
-  const models = ["@cf/black-forest-labs/flux-1-schnell", "@cf/stabilityai/stable-diffusion-xl-base-1.0"];
+/* image models: every one below was run for real on this account before being listed */
+const IMG_TEXT_HINT = /(لوجو|شعار|لافتة|بوستر|ملصق|اعلان|إعلان|نص|كتابة|كلمة|اسم |logo|logotype|poster|banner|sign|lettering|typography)/i;
+
+/* Neuron cost per 1024x1024 picture (Cloudflare price list, 2026-12):
+   flux-1-schnell ~58 (about 170 pictures a day on the 10k free allowance)
+   phoenix-1.0 ~2400, lucid-origin ~2900 (about 3-4 pictures a day)
+   flux-2-dev / flux-2-klein-9b / flux-2-klein-4b exist on the account but only take
+   multipart/form-data, which the Workers AI binding cannot send (5006), so they are out. */
+const IMG_MODELS = [
+  { id: "@cf/black-forest-labs/flux-1-schnell", fmt: "json", cheap: true },
+  { id: "@cf/leonardo/lucid-origin", fmt: "json", cheap: false }
+];
+
+/* when the picture needs readable lettering, put the two text-strong models first */
+const IMG_TEXT_ORDER = [
+  "@cf/black-forest-labs/flux-1-schnell",
+  "@cf/leonardo/lucid-origin"
+];
+
+/* text providers get the same treatment as image ones: a provider that answered
+   with its daily-limit error is dead until its reset, never retried while dead. */
+const TXT_DOWN = {};
+function txtHealthy(id) { return !(TXT_DOWN[id] && TXT_DOWN[id] > Date.now()); }
+function txtMarkDown(id, ms) { TXT_DOWN[id] = Date.now() + (ms || 5 * 60000); }
+function txtMarkUp(id) { delete TXT_DOWN[id]; }
+
+function nextUtcMidnight() {
+  const n = new Date();
+  return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1, 0, 0, 10);
+}
+
+function noteProviderError(id, msg) {
+  const t = String(msg || "");
+  if (/daily|quota|exceed|allowance|limit.*(day|free)|out of credits|insufficient/i.test(t)) txtMarkDown(id, Math.max(60000, nextUtcMidnight() - Date.now()));
+  else if (/429|rate.?limit|too many/i.test(t)) txtMarkDown(id, 10 * 60000);
+  else txtMarkDown(id, 3 * 60000);
+}
+
+const IMG_DOWN = new Map();
+const IMG_DOWN_MS = 3 * 60 * 1000;
+const IMG_QUOTA_MS = 20 * 60 * 1000;
+
+function imgIsDown(id) {
+  const d = IMG_DOWN.get(id);
+  if (!d) return false;
+  if (Date.now() > d.until) { IMG_DOWN.delete(id); return false; }
+  return true;
+}
+
+function imgMarkDown(id, ms, reason) {
+  IMG_DOWN.set(id, { until: Date.now() + ms, reason: String(reason || "").slice(0, 80) });
+}
+
+function isQuotaError(s) {
+  return /429|quota|neuron|rate.?limit|exceed|allowance|capacity|too many/i.test(String(s || ""));
+}
+
+let IMG_QUOTA_UNTIL = 0;
+
+function quotaUntilNextUtcMidnight() {
+  const now = new Date();
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 5);
+  return next;
+}
+
+async function aiImageRun(env, model, prompt) {
+  const seed = Math.floor(Math.random() * 1000000);
+  const tries = [{ prompt, seed }, { prompt }];
+  let last;
+  for (const input of tries) {
+    try {
+      return await env.AI.run(model.id, input);
+    } catch (e) {
+      last = e;
+      if (!/unevaluated properties|not allowed/i.test(String((e && e.message) || e))) throw e;
+    }
+  }
+  throw last;
+}
+
+function imgChainFor(prompt) {
+  const order = IMG_TEXT_HINT.test(String(prompt || "")) ? IMG_TEXT_ORDER : IMG_MODELS.map((m) => m.id);
+  return order.map((id) => IMG_MODELS.find((m) => m.id === id)).filter(Boolean);
+}
+
+async function genImage(env, prompt) {
   const errors = [];
-  for (const model of models) {
-    const seed = Math.floor(Math.random() * 1000000);
-    const tries = [
-      { prompt, negative_prompt: neg, steps: 8, seed },
-      { prompt, seed },
-      { prompt }
-    ];
-    for (const input of tries) {
-      try {
-        const out = await env.AI.run(model, input);
-        let b64 = b64FromAny(out);
-        if (!b64) b64 = await streamToB64(out);
-        if (b64 && b64.length > 2000) return { b64, model };
-        errors.push(model + " empty");
-      } catch (e) {
-        errors.push(model + " " + String((e && e.message) || e).slice(0, 100));
+  const quotaOut = Date.now() < IMG_QUOTA_UNTIL;
+  for (const model of imgChainFor(prompt)) {
+    if (imgIsDown(model.id)) { errors.push(model.id + " cooling"); continue; }
+    if (quotaOut && model.cheap) { errors.push(model.id + " quota"); continue; }
+    try {
+      const out = await aiImageRun(env, model, prompt);
+      let b64 = b64FromAny(out);
+      if (!b64) b64 = await streamToB64(out);
+      if (b64 && b64.length > 2000) return { b64, model: model.id };
+      errors.push(model.id + " empty");
+      imgMarkDown(model.id, IMG_DOWN_MS, "empty");
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      errors.push(model.id + " " + msg.slice(0, 90));
+      if (/neurons|daily free allocation/i.test(msg)) {
+        IMG_QUOTA_UNTIL = quotaUntilNextUtcMidnight();
+        imgMarkDown(model.id, IMG_QUOTA_UNTIL - Date.now(), "quota");
+      } else {
+        imgMarkDown(model.id, isQuotaError(msg) ? IMG_QUOTA_MS : IMG_DOWN_MS, msg);
       }
     }
   }
@@ -596,7 +769,10 @@ async function genImage(env, prompt, neg) {
   } catch (e) {
     errors.push("pollinations " + String((e && e.message) || e).slice(0, 80));
   }
-  throw new Error("IMAGE_FAILED: " + errors.slice(0, 5).join(" | "));
+  const err = new Error("IMAGE_FAILED");
+  err.code = "image_failed";
+  err.detail = errors.slice(0, 7).join(" | ");
+  throw err;
 }
 
 async function handleImage(env, body) {
@@ -604,7 +780,7 @@ async function handleImage(env, body) {
   const prompt = String(body.prompt || "").slice(0, 900);
   if (!prompt.trim()) throw new Error("empty prompt");
   const english = await expandImagePrompt(env, prompt);
-  const out = await genImage(env, english, IMG_NEG);
+  const out = await genImage(env, english);
   return { b64: out.b64, model: out.model, prompt: english };
 }
 
@@ -618,12 +794,17 @@ export default {
       return json({
         ok: true,
         service: "chatxm-ai",
+        version: WORKER_VERSION,
         providers: {
           gemini: !!env.GEMINI_KEY,
           groq: !!env.GROQ_KEY,
           openrouter: !!env.OPENROUTER_KEY,
           workers_ai: !!env.AI
-        }
+        },
+        image_models: IMG_MODELS.map((m) => m.id),
+        image_down: [...IMG_DOWN.entries()].filter(([, v]) => v.until > Date.now()).map(([k]) => k),
+        image_quota_until: IMG_QUOTA_UNTIL ? new Date(IMG_QUOTA_UNTIL).toISOString() : null,
+        text_down: Object.keys(TXT_DOWN).filter((k) => TXT_DOWN[k] > Date.now())
       });
     }
     if (request.method === "GET" && url.pathname === "/v1/models") {
@@ -641,7 +822,7 @@ export default {
       if (JSON.stringify(body).length > 900000) return json({ error: { message: "PAYLOAD_TOO_LARGE" } }, 413);
       if (body.stream) {
         try { return await handleChatStream(env, body); }
-        catch (e) { return json({ error: { message: String(e.message || e) } }, 502); }
+        catch (e) { return errJson(e, "stream_failed"); }
       }
       try {
         const out = await handleChat(env, body);
@@ -654,7 +835,7 @@ export default {
           usage: {}
         });
       } catch (e) {
-        return json({ error: { message: String(e.message || e) } }, 502);
+        return errJson(e, "chat_failed");
       }
     }
     if (request.method === "GET" && url.pathname === "/v1/search") {
@@ -665,20 +846,12 @@ export default {
       return json({ q, count: rows.length, results: rows });
     }
     if (request.method === "GET" && url.pathname === "/v1/diag") {
-      const out = { gemini_winner: GEMINI_WINNER };
-      try { out.gemini_models = (await discoverGemini(env)).slice(0, 12); } catch (e) { out.gemini_error = String(e.message || e).slice(0, 200); }
-      try {
-        const probe = await callGemini(env, "أنت مساعد", [{ role: "user", text: "قول: تم" }], []);
-        out.gemini_probe = probe.provider;
-      } catch (e) { out.gemini_probe_error = String(e.message || e).slice(0, 200); }
-      try {
-        const p2 = await callGroq(env, "", [{ role: "user", text: "قول: تم" }]);
-        out.groq_probe = p2.provider;
-      } catch (e) { out.groq_probe_error = String(e.message || e).slice(0, 200); }
-      try {
-        const p3 = await callOpenRouter(env, "", [{ role: "user", text: "قول: تم" }]);
-        out.openrouter_probe = p3.provider;
-      } catch (e) { out.openrouter_probe_error = String(e.message || e).slice(0, 200); }
+      const out = { version: WORKER_VERSION, gemini_winner: GEMINI_WINNER, gemini_models: [] };
+      try { out.gemini_models = (await discoverGemini(env)).slice(0, 12); } catch (e) { out.gemini_models = []; }
+      try { out.gemini_probe = (await callGemini(env, "ant", [{ role: "user", text: "ok" }], [])).provider; } catch (e) { out.gemini_probe = "down"; }
+      try { out.groq_probe = (await callGroq(env, "", [{ role: "user", text: "ok" }])).provider; } catch (e) { out.groq_probe = "down"; }
+      try { out.openrouter_probe = (await callOpenRouter(env, "", [{ role: "user", text: "ok" }])).provider; } catch (e) { out.openrouter_probe = "down"; }
+      out.images_down = [...IMG_DOWN.entries()].filter(([, v]) => v.until > Date.now()).map(([k]) => k);
       return json(out);
     }
     if (url.pathname === "/v1/images/generations" || url.pathname === "/images") {
@@ -690,7 +863,7 @@ export default {
         const out = await handleImage(env, body);
         return json({ created: Date.now(), model: out.model, prompt: out.prompt, data: [{ b64_json: out.b64 }] });
       } catch (e) {
-        return json({ error: { message: String(e.message || e) } }, 502);
+        return errJson(e, "image_failed");
       }
     }
     return json({ error: { message: "not found" } }, 404);
