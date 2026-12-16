@@ -639,7 +639,16 @@
       if (m.img) {
         b.className = 'bubble bubble-img';
         b.textContent = '';
-        var im = document.createElement('img'); im.src = m.img; b.appendChild(im);
+        var gallery = (m.imgs && m.imgs.length) ? m.imgs : [m.img];
+        if (gallery.length > 1) {
+          var strip = document.createElement('div'); strip.className = 'img-strip';
+          gallery.forEach(function (src) {
+            var g = document.createElement('img'); g.src = src; strip.appendChild(g);
+          });
+          b.appendChild(strip);
+        } else {
+          var im = document.createElement('img'); im.src = m.img; b.appendChild(im);
+        }
         if (m.c) {
           var cap = document.createElement('span'); cap.className = 'cap'; cap.textContent = m.c;
           b.appendChild(cap);
@@ -724,14 +733,27 @@
   function hideHero() { var e = $('#chat-empty'); if (e) e.classList.add('hide'); }
 
   /* ---------------- image preview before sending ---------------- */
-  var PENDING_IMG = null;
-  function showPreview(data) {
-    PENDING_IMG = data || null;
-    var pv = $('#preview'), im = $('#preview-img');
+  var PENDING_IMGS = [];
+  function showPreview(data, add) {
+    if (data) {
+      if (add && PENDING_IMGS.length < 4) PENDING_IMGS.push(data);
+      else PENDING_IMGS = [data];
+    } else PENDING_IMGS = [];
+    var pv = $('#preview'), im = $('#preview-img'), cnt = $('#preview-count');
     if (!pv) return;
-    if (PENDING_IMG) { if (im) im.src = PENDING_IMG; pv.hidden = false; }
-    else { pv.hidden = true; if (im) im.removeAttribute('src'); }
-    if (PENDING_IMG) { var t = $('#input'); if (t) t.focus(); }
+    if (PENDING_IMGS.length) {
+      if (im) im.src = PENDING_IMGS[PENDING_IMGS.length - 1];
+      pv.hidden = false;
+      if (cnt) {
+        cnt.textContent = PENDING_IMGS.length > 1 ? ('+' + (PENDING_IMGS.length - 1) + ' صورة') : '';
+        cnt.hidden = PENDING_IMGS.length < 2;
+      }
+      var t = $('#input'); if (t) t.focus();
+    } else {
+      pv.hidden = true;
+      if (im) im.removeAttribute('src');
+      if (cnt) { cnt.textContent = ''; cnt.hidden = true; }
+    }
   }
 
   /* ---------------- image generation mode from the composer ---------------- */
@@ -1082,12 +1104,12 @@
       else if (m.full) out.push({ role: 'user', content: m.full });
       else {
         if (m.img && m.img.indexOf('data:') === 0) {
-          out.push({
-            role: 'user', content: [
-              { type: 'text', text: m.c || 'اشرح الصورة دي' },
-              { type: 'image_url', image_url: { url: m.img } }
-            ]
-          });
+          var gallery2 = (m.imgs && m.imgs.length) ? m.imgs : [m.img];
+          var parts = [{ type: 'text', text: m.c || 'اشرح الصورة دي' }];
+          for (var gi = 0; gi < gallery2.length; gi++) {
+            parts.push({ type: 'image_url', image_url: { url: gallery2[gi] } });
+          }
+          out.push({ role: 'user', content: parts });
         } else out.push({ role: 'user', content: m.c });
       }
     });
@@ -1181,7 +1203,12 @@
   function send(text, imgData, displayText) {
     if (busy) return;
     text = cleanText(text || '').trim();
-    if (!imgData && PENDING_IMG) { imgData = PENDING_IMG; showPreview(null); }
+    var moreImgs = null;
+    if (!imgData && PENDING_IMGS.length) {
+      imgData = PENDING_IMGS[0];
+      if (PENDING_IMGS.length > 1) moreImgs = PENDING_IMGS.slice();
+      showPreview(null);
+    }
     if (!text && !imgData) return;
     if (IMG_MODE && !imgData) { text = 'اعملي صورة ' + text; setImgMode(false); }
     ensureChat();
@@ -1189,6 +1216,7 @@
     var ireq = imgData ? null : imageRequest(text);
     if (ireq) { $('#input').value = ''; autoGrow(); imageInChat(ireq.text, ireq.prompt); return; }
     var uExtra = imgData ? { img: imgData } : {};
+    if (moreImgs) uExtra.imgs = moreImgs;
     if (displayText && displayText !== text) uExtra.full = text;
     pushMsg('user', displayText || text || (imgData ? 'اشرح الصورة دي' : ''), uExtra);
     hideHero();
@@ -1311,7 +1339,7 @@
     b.setAttribute('aria-label', busy ? 'إيقاف التوليد' : 'إرسال');
     var l = $('#send-lbl'); if (l) l.textContent = busy ? 'إيقاف' : 'إرسال';
     var inp = $('#input');
-    var has = !!((inp && inp.value || '').trim().length) || !!PENDING_IMG;
+    var has = !!((inp && inp.value || '').trim().length) || PENDING_IMGS.length > 0;
     b.classList.toggle('dim', !busy && !has);
   }
 
@@ -1544,8 +1572,8 @@
     fr.onload = function () {
       downscaleDataUrl(String(fr.result), function (data) {
         route('chat');
-        showPreview(data);
-        toast('الصورة جاهزة — اكتب سؤالك أو اضغط إرسال.');
+        showPreview(data, true);
+        toast('الصورة جاهزة — تقدر تضيف صورة تانية أو تبعت.');
       });
     };
     fr.readAsDataURL(file);
@@ -2085,7 +2113,7 @@
     var sendBtn = $('#btn-send'); if (sendBtn) sendBtn.onclick = function () {
       if (busy) { stopGeneration(); toast('وقفت التوليد.'); return; }
       var v = $('#input').value;
-      if ((v && v.trim()) || PENDING_IMG) send(v);
+      if ((v && v.trim()) || PENDING_IMGS.length) send(v);
       else toast('اكتب رسالتك الأول، أو اضغط المايك واتكلم.');
     };
     $$('#ce-chips .ce-chip').forEach(function (b) {
@@ -2127,7 +2155,7 @@
         autoGrow();
         var has = !!inp.value.trim();
         document.body.classList.toggle('has-text', has);
-        var sb = $('#btn-send'); if (sb) sb.classList.toggle('dim', !has && !PENDING_IMG);
+        var sb = $('#btn-send'); if (sb) sb.classList.toggle('dim', !has && !PENDING_IMGS.length);
       });
       inp.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(inp.value); }
@@ -2280,7 +2308,7 @@
       var m = document.querySelector('#sheet-mask');
       if (m && m.classList.contains('on')) { closeSheets(); return 'handled'; }
       if (IMG_MODE) { setImgMode(false); return 'handled'; }
-      if (PENDING_IMG) { showPreview(null); return 'handled'; }
+      if (PENDING_IMGS.length) { showPreview(null); return 'handled'; }
       if (busy) { stopGeneration(); setSendState(); return 'handled'; }
       return 'exit';
     },
@@ -2292,6 +2320,6 @@
     openFeature: openFeature, showPreview: showPreview, setImgMode: setImgMode,
     renderChats: renderChats, openChat: openChat, regenerate: regenerate,
     shareText: shareText, imageRequest: imageRequest,
-    state2: function () { return { cur: cur, pending: !!PENDING_IMG }; }
+    state2: function () { return { cur: cur, pending: PENDING_IMGS.length }; }
   };
 })();
