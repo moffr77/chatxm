@@ -1,0 +1,22 @@
+name: sync source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: pull the released source
+        run: |
+          curl -sSL -o /tmp/src.zip https://github.com/moffr77/chatxm/releases/download/v1.14/chatxm-1.14-source.zip
+          unzip -o -q /tmp/src.zip -d .
+          rm -f /tmp/src.zip NOTES.md
+      - name: commit
+        run: |
+          git config user.name "chatxm"
+          git config user.email "moffr77@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && echo "nothing to commit" || git commit -m "Source of 1.14"
+          git push
