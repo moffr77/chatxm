@@ -1078,3 +1078,17 @@ html[data-theme="light"] {
 .preview{position:relative}
 .img-strip{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 .img-strip img{width:100%;height:auto;border-radius:10px;display:block}
+
+/* the message list never sits flush under the header: a soft fade marks the edge */
+.msgs { padding-top: 14px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 30px); mask-image: linear-gradient(to bottom, transparent 0, #000 30px); }
+.chat-header { position: relative; z-index: 5; border-bottom: 1px solid var(--line); box-shadow: 0 8px 18px -18px rgba(0,0,0,.85); }
+/* jump controls live in their own row, never over the text */
+.jump-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 16px 4px; flex: 0 0 auto; }
+.jump-bar[hidden] { display: none; }
+.jump-bar .to-start, .jump-bar .to-bottom {
+  position: static; inset: auto; width: auto; height: 34px; padding: 0 12px;
+  border-radius: 999px; box-shadow: none; font-size: 12.5px; font-weight: 600;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--text-2);
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.jump-bar .to-start svg, .jump-bar .to-bottom svg { width: 14px; height: 14px; }

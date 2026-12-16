@@ -68,6 +68,17 @@
     </div>
     <div class="msgs" id="msgs"></div>
 
+    <div class="jump-bar" id="jump-bar" hidden>
+      <button class="btn to-start" id="to-start" aria-label="ارجع لأول المحادثة">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>أول المحادثة</span>
+      </button>
+      <button class="btn to-bottom" id="to-bottom" aria-label="انزل لآخر المحادثة" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>الأحدث</span>
+      </button>
+    </div>
+
     <div class="composer-wrap">
       <div class="model-bar">
         <button class="btn model-pill" id="btn-model" aria-label="اختار النموذج">
@@ -127,16 +138,6 @@
         </button>
       </div>
     </div>
-
-    <button class="btn to-start" id="to-start" aria-label="ارجع لأول المحادثة" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>أول المحادثة</span>
-    </button>
-
-    <button class="btn to-bottom" id="to-bottom" aria-label="انزل لآخر المحادثة" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>الأحدث</span>
-    </button>
 
     <input type="file" id="file-input" accept="*/*" style="display:none">
     <input type="file" id="img-input" accept="image/*" style="display:none">

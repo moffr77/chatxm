@@ -725,9 +725,11 @@
   function syncJumps() {
     var b = $('#msgs'); if (!b) return;
     var c = ensureChat();
-    var btn = $('#to-bottom'); if (btn) btn.hidden = nearBottom();
-    var st = $('#to-start');
-    if (st) st.hidden = !(b.scrollTop > 240 || (!SHOW_ALL[c.id] && c.msgs.length > MSG_CAP));
+    var showBottom = !nearBottom();
+    var showStart = (b.scrollTop > 240 || (!SHOW_ALL[c.id] && c.msgs.length > MSG_CAP));
+    var btn = $('#to-bottom'); if (btn) btn.hidden = !showBottom;
+    var st = $('#to-start'); if (st) st.hidden = !showStart;
+    var bar = $('#jump-bar'); if (bar) bar.hidden = !(showBottom || showStart);
   }
   function syncToBottom() { syncJumps(); }
   function hideHero() { var e = $('#chat-empty'); if (e) e.classList.add('hide'); }
