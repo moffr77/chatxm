@@ -164,6 +164,11 @@
             <span id="theme-label">الوضع الليلي</span>
             <span class="switch" id="theme-switch" aria-hidden="true"></span>
           </button>
+          <button class="menu-item" data-act="memory">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a5 5 0 0 1 4 8v3H8v-3a5 5 0 0 1 4-8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9.5 18.5h5M10.5 21h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <span>ذاكرة المساعد</span>
+            <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
           <button class="menu-item" data-act="saved">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.3l-6.2 3.3 1.2-6.9-5-4.9 6.9-1L12 1.5l3.1 6.3 6.9 1-5 4.9 1.2 6.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
             <span>الردود المحفوظة</span>
@@ -213,6 +218,19 @@
         </div>
         <div class="model-hint">كل محادثة بتفضل على النموذج اللي تختاره ليها، والاختيار محفوظ.</div>
         <div id="model-list" class="model-list"></div>
+      </div>
+
+      <div class="sheet-view" data-view="memory">
+        <div class="sheet-head">
+          <button class="btn sheet-back" data-close-sheet="1" aria-label="اقفل">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>اقفل</span>
+          </button>
+          <span>ذاكرة المساعد</span>
+        </div>
+        <div class="mem-hint">ده اللي المساعد فاكره من المحادثة دي عشان يكمّل معاك من غير ما تكرر نفسك.</div>
+        <div class="mem-body" id="mem-body"></div>
+        <button class="btn ibtn mem-clear" id="mem-clear">امسح الذاكرة</button>
       </div>
 
       <div class="sheet-view" data-view="settings">

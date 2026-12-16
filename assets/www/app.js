@@ -1337,7 +1337,8 @@
   var N = window.ChatXmNative || null;
   function speak(text) {
     if (!text) return;
-    var clean = text.replace(/```[\s\S]*?```/g, ' كود. ').replace(/[*#_`>]/g, '').slice(0, 700);
+    var clean = text.replace(/```[\s\S]*?```/g, ' كود. ').replace(/[*#_`>]/g, '').replace(/\s+/g, ' ').trim();
+    if (!clean) return;
     var st = '';
     if (N && N.ttsStatus) { try { st = String(N.ttsStatus() || ''); } catch (e) { st = ''; } }
     if (st === 'none' || st === 'no_ar') {
@@ -1348,11 +1349,37 @@
       }, 8000);
       return;
     }
-    if (N && N.speak) { try { N.speak(clean, 'ar'); return; } catch (e) {} }
+    /* a long answer is read in full: the first part starts at once, the rest queues
+       behind it, and one tap stops the whole thing */
+    var parts = [], rest = clean, cap = 420;
+    while (rest.length > cap) {
+      var cut = rest.lastIndexOf('. ', cap);
+      if (cut < 120) cut = rest.lastIndexOf('، ', cap);
+      if (cut < 120) cut = rest.lastIndexOf(' ', cap);
+      if (cut < 120) cut = cap;
+      parts.push(rest.slice(0, cut + 1).trim());
+      rest = rest.slice(cut + 1).trim();
+    }
+    if (rest) parts.push(rest);
+    if (N && N.speak) {
+      try {
+        N.speak(parts[0], 'ar');
+        for (var i = 1; i < parts.length; i++) {
+          if (N.speakQueued) N.speakQueued(parts[i]);
+          else N.speak(parts[i], 'ar');
+        }
+        toastAction('بقرا الرد بصوت', 'وقّف', function () {
+          try { if (N && N.stopSpeak) N.stopSpeak(); } catch (e) {}
+        }, parts.length > 1 ? 8000 : 5000);
+        return;
+      } catch (e) {}
+    }
     if (window.speechSynthesis) {
       try {
+        window.speechSynthesis.cancel();
         var u = new SpeechSynthesisUtterance(clean);
         u.lang = 'ar-EG'; window.speechSynthesis.speak(u);
+        toastAction('بقرا الرد بصوت', 'وقّف', function () { try { window.speechSynthesis.cancel(); } catch (e) {} }, 5000);
       } catch (e) {}
     }
   }
@@ -1896,8 +1923,17 @@
     if (view === 'files') renderFiles();
     if (view === 'settings') renderMore();
     if (view === 'model') renderModelList();
+    if (view === 'memory') renderMemory();
     if (view === 'about') { var a = $('#about-mode'); if (a) a.textContent = 'الوضع: مجاني بالكامل — مفيش مفتاح ولا اشتراك ولا دفع.'; }
     mask.classList.add('on');
+  }
+  function renderMemory() {
+    var box = $('#mem-body'); if (!box) return;
+    var c = ensureChat();
+    var sum = (c && c.sum) ? String(c.sum).trim() : '';
+    box.className = 'mem-body' + (sum ? '' : ' empty');
+    box.textContent = sum || 'لسه مفيش ذاكرة للمحادثة دي. بتتكوّن لوحدها لما المحادثة تطول شوية.';
+    var b = $('#mem-clear'); if (b) b.hidden = !sum;
   }
   function closeSheets() { $$('.sheet-mask').forEach(function (m) { m.classList.remove('on'); }); }
 
@@ -2094,6 +2130,7 @@
         if (a === 'chats') { openSheet('chats'); return; }
         if (a === 'saved') { openSheet('saved'); return; }
         if (a === 'files') { openSheet('files'); return; }
+        if (a === 'memory') { openSheet('memory'); return; }
         if (a === 'settings') { openSheet('settings'); return; }
         if (a === 'about') { openSheet('about'); return; }
       };
@@ -2168,6 +2205,14 @@
       }
     });
 
+    var mc = $('#mem-clear');
+    if (mc) mc.onclick = function () {
+      var c = ensureChat();
+      toastAction('تمسح ذاكرة المحادثة دي؟', 'امسح', function () {
+        c.sum = ''; c.sumAt = 0; save('xm.chats', CHATS); renderMemory();
+        toast('اتمسحت الذاكرة');
+      });
+    };
     var saveBtn = $('#btn-save-settings');
     if (saveBtn) saveBtn.onclick = function () {
       var n1 = $('#set-name'), n2 = $('#set-instr'), n3 = $('#set-tts'), n4 = $('#set-egy');

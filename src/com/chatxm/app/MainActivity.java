@@ -308,6 +308,18 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void speakQueued(String str) {
+            if (MainActivity.this.tts == null || str == null) {
+                return;
+            }
+            try {
+                MainActivity.this.tts.speak(str, 1, null, "xm" + System.currentTimeMillis());
+            } catch (Throwable th) {
+                Log.w(MainActivity.TAG, "speakQueued " + th);
+            }
+        }
+
+        @JavascriptInterface
         public void stopSpeak() {
             try {
                 if (MainActivity.this.tts != null) {

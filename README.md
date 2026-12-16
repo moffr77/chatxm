@@ -1,5 +1,14 @@
 # CHAT XM — Android AI assistant (Arabic)
 
+> **Version 1.14 (16 Dec 2026).** The full source of the current app is in
+> [`chatxm-1.14-source.zip`](https://github.com/moffr77/chatxm/releases/download/v1.14/chatxm-1.14-source.zip)
+> and the signed APK is the `ChatXm-1.14.apk` asset on the
+> [v1.14 release](https://github.com/moffr77/chatxm/releases/tag/v1.14).
+> The files committed in this repository are the older 1.10 tree; the zip is the
+> authoritative source for 1.14 (conversation groups and pinning, per-chat drafts,
+> chat backup/restore, Word/Excel/PowerPoint reading, streaming speech partials,
+> a rolling conversation memory and first-token timing).
+
 CHAT XM is a small Android AI assistant built as a WebView app: the UI and most logic are
 HTML/CSS/JS assets, with a thin Java shell for speech, TTS, file picking, sharing and
 saving images. It is Arabic-first (RTL, Egyptian dialect) and free to run: no account,

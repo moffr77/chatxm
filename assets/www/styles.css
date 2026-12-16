@@ -1060,3 +1060,9 @@ html[data-theme="light"] {
 .list .x.more{background:none;color:var(--text-2)}
 .msg-meta{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);opacity:.7;margin:2px 4px 0;align-self:flex-start}
 .msg-meta svg{width:11px;height:11px;color:var(--accent)}
+
+/* conversation memory sheet */
+.mem-hint{font-size:13px;color:var(--muted);line-height:1.6;margin:2px 0 12px}
+.mem-body{background:var(--bg-soft);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:14px;line-height:1.9;white-space:pre-wrap;min-height:90px}
+.mem-body.empty{color:var(--muted);font-size:13.5px}
+.mem-clear{margin-top:14px;width:100%;justify-content:center;color:#e5484d}
