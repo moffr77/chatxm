@@ -17,7 +17,7 @@
   /* ---------------- state ---------------- */
   var DEF = {
     server: '', name: '', instr: '', tts: false, egy: false,
-    model: 'xm-smart', theme: 'dark'
+    model: 'xm-smart', theme: 'dark', ttsRate: 1
   };
   var S = load('xm.settings', DEF);
   var CHATS = load('xm.chats', []);       // [{id,title,msgs:[{r:'user'|'ai',c,t}],model}]
@@ -1054,7 +1054,10 @@
     if (c.sum) {
       out.push({ role: 'system', content: 'ذاكرة المحادثة دي من اللي فات (ملخص مكتوب، استخدمه لو المستخدم أشار لحاجة قديمة): ' + c.sum });
     }
-    var WIN = limit || (c.sum ? 10 : 20);
+    var lastUser = '';
+    for (var li = all.length - 1; li >= 0; li--) { if (all[li].r !== 'ai') { lastUser = String(all[li].c || ''); break; } }
+    var brief = lastUser.length > 0 && lastUser.length < 70;
+    var WIN = limit || (brief ? (c.sum ? 6 : 10) : (c.sum ? 10 : 20));
     var older = all.slice(0, Math.max(0, all.length - WIN));
     var msgs = all.slice(-WIN);
     /* older turns keep their thread as a compact digest instead of being dropped */
@@ -1335,8 +1338,13 @@
      VOICE  (native SpeechRecognizer / TTS when available)
      ========================================================= */
   var N = window.ChatXmNative || null;
+  function applyRate() {
+    var r = Number(S.ttsRate) || 1;
+    try { if (N && N.setRate) N.setRate(String(r)); } catch (e) {}
+  }
   function speak(text) {
     if (!text) return;
+    applyRate();
     var clean = text.replace(/```[\s\S]*?```/g, ' كود. ').replace(/[*#_`>]/g, '').replace(/\s+/g, ' ').trim();
     if (!clean) return;
     var st = '';
@@ -1893,6 +1901,7 @@
     if (n2) n2.value = S.instr || '';
     if (n3) n3.checked = !!S.tts;
     if (n4) n4.checked = !!S.egy;
+    paintRate();
     if (n5) n5.textContent = 'الوضع: مجاني بالكامل — محادثة وصور وقراءة صور وملفات. مفيش مفتاح ولا اشتراك.';
   }
 
@@ -1926,6 +1935,12 @@
     if (view === 'memory') renderMemory();
     if (view === 'about') { var a = $('#about-mode'); if (a) a.textContent = 'الوضع: مجاني بالكامل — مفيش مفتاح ولا اشتراك ولا دفع.'; }
     mask.classList.add('on');
+  }
+  function paintRate() {
+    var r = Number(S.ttsRate) || 1;
+    $$('#tts-rate .seg-b').forEach(function (b) {
+      b.classList.toggle('on', Math.abs(Number(b.getAttribute('data-rate')) - r) < 0.01);
+    });
   }
   function renderMemory() {
     var box = $('#mem-body'); if (!box) return;
@@ -2205,6 +2220,15 @@
       }
     });
 
+    $$('#tts-rate .seg-b').forEach(function (b) {
+      b.onclick = function () {
+        S.ttsRate = Number(b.getAttribute('data-rate')) || 1;
+        save('xm.settings', S);
+        paintRate();
+        applyRate();
+        toast('سرعة القراءة: ' + b.textContent);
+      };
+    });
     var mc = $('#mem-clear');
     if (mc) mc.onclick = function () {
       var c = ensureChat();

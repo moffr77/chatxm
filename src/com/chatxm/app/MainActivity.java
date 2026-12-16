@@ -308,6 +308,25 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setRate(String rate) {
+            if (MainActivity.this.tts == null) {
+                return;
+            }
+            try {
+                float f = Float.parseFloat(rate);
+                if (f < 0.5f) {
+                    f = 0.5f;
+                }
+                if (f > 1.8f) {
+                    f = 1.8f;
+                }
+                MainActivity.this.tts.setSpeechRate(f);
+            } catch (Throwable th) {
+                Log.w(MainActivity.TAG, "setRate " + th);
+            }
+        }
+
+        @JavascriptInterface
         public void speakQueued(String str) {
             if (MainActivity.this.tts == null || str == null) {
                 return;

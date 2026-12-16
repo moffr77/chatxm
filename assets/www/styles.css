@@ -1066,3 +1066,9 @@ html[data-theme="light"] {
 .mem-body{background:var(--bg-soft);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:14px;line-height:1.9;white-space:pre-wrap;min-height:90px}
 .mem-body.empty{color:var(--muted);font-size:13.5px}
 .mem-clear{margin-top:14px;width:100%;justify-content:center;color:#e5484d}
+
+/* reading speed segmented control */
+.rate-row{align-items:center}
+.seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg-b{border:0;background:none;color:var(--text-2);font:inherit;font-size:12.5px;font-weight:600;padding:0 10px;min-height:34px;border-radius:9px}
+.seg-b.on{background:var(--accent);color:#fff}

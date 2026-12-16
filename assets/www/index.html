@@ -268,6 +268,13 @@
         <label class="field"><span>تعليمات دائمة للمساعد</span>
           <textarea id="set-instr" rows="3" placeholder="مثال: اشرح ببساطة، استخدم أمثلة من مصر"></textarea></label>
         <label class="row-toggle"><span>قراءة الردود بصوت</span><span class="switch"><input id="set-tts" type="checkbox"><i></i></span></label>
+        <div class="row-toggle rate-row"><span>سرعة القراءة بالصوت</span>
+          <div class="seg" id="tts-rate">
+            <button class="seg-b" type="button" data-rate="0.85">بطيء</button>
+            <button class="seg-b" type="button" data-rate="1">عادي</button>
+            <button class="seg-b" type="button" data-rate="1.25">سريع</button>
+          </div>
+        </div>
         <label class="row-toggle"><span>الرد بالعامية المصرية</span><span class="switch"><input id="set-egy" type="checkbox"><i></i></span></label>
         <button class="btn btn-primary" id="btn-save-settings">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
