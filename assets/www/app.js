@@ -851,7 +851,7 @@
       if (!q) return '';
       for (var i = c.msgs.length - 1; i >= 0; i--) {
         var t = String(c.msgs[i].c || '');
-        if (t.toLowerCase().indexOf(q) >= 0) return plain(t).slice(0, 60);
+        if (t.toLowerCase().indexOf(q) >= 0) { c.__hit = i; return plain(t).slice(0, 60); }
       }
       return '';
     };
@@ -874,7 +874,10 @@
       dd.textContent = found ? found : (plain(last.c).slice(0, 46) + ' · ' + relTime(c.ts));
       if (found) dd.classList.add('hit');
       it.appendChild(nm); it.appendChild(dd);
-      d.onclick = function (e) { if (e.target.closest('.x')) return; openChat(c.id); };
+      d.onclick = function (e) {
+        if (e.target.closest('.x')) return;
+        openChat(c.id, typeof c.__hit === 'number' ? c.__hit : null);
+      };
       /* one quiet button per row; the actions open in their own sheet */
       var more = document.createElement('button');
       more.className = 'x more';
@@ -964,7 +967,7 @@
     ]);
   }
 
-  function openChat(id) {
+  function openChat(id, focusIdx) {
     var c = null;
     for (var i = 0; i < CHATS.length; i++) if (CHATS[i].id === id) c = CHATS[i];
     if (!c) return;
@@ -985,6 +988,18 @@
     if (inp) { inp.value = c.draft || ''; autoGrow(); }
     setTimeout(function () {
       var box = $('#msgs');
+      if (typeof focusIdx === 'number' && focusIdx >= 0 && c.msgs[focusIdx]) {
+        /* a search hit opens the thread at the sentence that matched */
+        if (!SHOW_ALL[c.id] && c.msgs.length > MSG_CAP) { SHOW_ALL[c.id] = true; renderMsgs(); }
+        var node = box ? box.querySelector('.msg[data-i="' + focusIdx + '"]') : null;
+        if (node) {
+          node.scrollIntoView({ block: 'center' });
+          node.classList.add('flash');
+          setTimeout(function () { node.classList.remove('flash'); }, 2200);
+          syncJumps();
+          return;
+        }
+      }
       if (box && c.scroll > 0 && !SHOW_ALL[c.id] && c.msgs.length <= MSG_CAP) box.scrollTop = c.scroll;
       else scrollDown();
       syncJumps();

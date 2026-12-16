@@ -1092,3 +1092,6 @@ html[data-theme="light"] {
   display: inline-flex; align-items: center; gap: 6px;
 }
 .jump-bar .to-start svg, .jump-bar .to-bottom svg { width: 14px; height: 14px; }
+
+/* the message a search jumped to */
+.msg.flash .bubble { box-shadow: 0 0 0 2px var(--accent); transition: box-shadow .25s ease; }
