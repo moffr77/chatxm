@@ -1,13 +1,10 @@
 package com.chatxm.app;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
-import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -15,16 +12,12 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.util.Base64;
 import android.util.Log;
-import android.widget.Toast;
 import android.view.KeyEvent;
-import android.view.View;
 import android.view.Window;
-import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -33,263 +26,347 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
-
+import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Locale;
 
+/* loaded from: /tmp/apk/classes.dex */
 public class MainActivity extends Activity {
-
-    private static final String TAG = "ChatXm";
     private static final int REQ_FILE = 1001;
     private static final int REQ_MIC = 1002;
-
-    private WebView web;
+    private static final String TAG = "ChatXm";
+    private ValueCallback<Uri[]> filePathCallback;
+    private LocalModel lm;
+    private SpeechRecognizer sr;
     private TextToSpeech tts;
+    private WebView web;
     private boolean ttsReady = false;
     private boolean ttsArOk = false;
-    private SpeechRecognizer sr;
-    private ValueCallback<Uri[]> filePathCallback;
-    private long lastBack = 0L;
+    private long lastBack = 0;
 
-    @Override
-    protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        Window w = getWindow();
-        w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        if (Build.VERSION.SDK_INT >= 21) {
-            w.setStatusBarColor(Color.parseColor("#07060f"));
-            w.setNavigationBarColor(Color.parseColor("#07060f"));
-        }
+    /* JADX INFO: Access modifiers changed from: private */
+    public String errMsg(int i) {
+        return (i == 1 || i == 2) ? "خدمة الصوت محتاجة إنترنت" : i != 6 ? i != 7 ? i != 9 ? "حصل خطأ في الصوت، جرّب تاني" : "محتاج إذن المايك" : "مش سمعت كلام واضح، جرّب تاني" : "مفيش صوت، جرّب تاني";
+    }
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#07060f"));
-        web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#07060f"));
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(root);
-
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setDatabaseEnabled(true);
-        s.setAllowFileAccess(true);
-        s.setAllowContentAccess(true);
+    @Override // android.app.Activity
+    protected void onCreate(Bundle bundle) {
+        super.onCreate(bundle);
+        Window window = getWindow();
+        window.addFlags(128);
+        window.setStatusBarColor(Color.parseColor("#07060f"));
+        window.setNavigationBarColor(Color.parseColor("#07060f"));
+        FrameLayout frameLayout = new FrameLayout(this);
+        frameLayout.setBackgroundColor(Color.parseColor("#07060f"));
+        WebView webView = new WebView(this);
+        this.web = webView;
+        webView.setBackgroundColor(Color.parseColor("#07060f"));
+        frameLayout.addView(this.web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(frameLayout);
+        WebSettings settings = this.web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(true);
         try {
-            s.setAllowFileAccessFromFileURLs(true);
-            s.setAllowUniversalAccessFromFileURLs(true);
-        } catch (Throwable t) { Log.w(TAG, "file flags: " + t); }
-        s.setMediaPlaybackRequiresUserGesture(false);
-        s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        s.setLoadWithOverviewMode(true);
-        s.setUseWideViewPort(true);
-        s.setSupportZoom(false);
-        if (Build.VERSION.SDK_INT >= 21) s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        s.setTextZoom(100);
-
-        web.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
-                if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); return true; }
-                    catch (Throwable t) { return false; }
+            settings.setAllowFileAccessFromFileURLs(true);
+            settings.setAllowUniversalAccessFromFileURLs(true);
+        } catch (Throwable th) {
+            Log.w(TAG, "file flags: " + th);
+        }
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setCacheMode(-1);
+        settings.setLoadWithOverviewMode(true);
+        settings.setUseWideViewPort(true);
+        settings.setSupportZoom(false);
+        settings.setMixedContentMode(2);
+        settings.setTextZoom(100);
+        this.web.setWebViewClient(new WebViewClient() { // from class: com.chatxm.app.MainActivity.1
+            @Override // android.webkit.WebViewClient
+            public boolean shouldOverrideUrlLoading(WebView webView2, String str) {
+                if (str == null) {
+                    return false;
                 }
-                return false;
-            }
-        });
-
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onPermissionRequest(final PermissionRequest request) {
-                runOnUiThread(new Runnable() {
-                    public void run() { request.grant(request.getResources()); }
-                });
-            }
-            @Override
-            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
-                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
-                filePathCallback = cb;
+                if (!str.startsWith("http://") && !str.startsWith("https://")) {
+                    return false;
+                }
                 try {
-                    Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType("*/*");
-                    startActivityForResult(Intent.createChooser(i, "اختار ملف"), REQ_FILE);
+                    MainActivity.this.startActivity(new Intent("android.intent.action.VIEW", Uri.parse(str)));
                     return true;
-                } catch (Throwable t) {
-                    filePathCallback = null;
+                } catch (Throwable unused) {
                     return false;
                 }
             }
         });
+        this.web.setWebChromeClient(new WebChromeClient() { // from class: com.chatxm.app.MainActivity.2
+            @Override // android.webkit.WebChromeClient
+            public void onPermissionRequest(final PermissionRequest permissionRequest) {
+                MainActivity.this.runOnUiThread(new Runnable() { // from class: com.chatxm.app.MainActivity.2.1
+                    @Override // java.lang.Runnable
+                    public void run() {
+                        PermissionRequest permissionRequest2 = permissionRequest;
+                        permissionRequest2.grant(permissionRequest2.getResources());
+                    }
+                });
+            }
 
-        web.addJavascriptInterface(new Bridge(), "ChatXmNative");
-        web.loadUrl("file:///android_asset/www/index.html");
-
+            @Override // android.webkit.WebChromeClient
+            public boolean onShowFileChooser(WebView webView2, ValueCallback<Uri[]> valueCallback, WebChromeClient.FileChooserParams fileChooserParams) {
+                if (MainActivity.this.filePathCallback != null) {
+                    MainActivity.this.filePathCallback.onReceiveValue(null);
+                }
+                MainActivity.this.filePathCallback = valueCallback;
+                try {
+                    Intent intent = new Intent("android.intent.action.GET_CONTENT");
+                    intent.addCategory("android.intent.category.OPENABLE");
+                    intent.setType("*/*");
+                    MainActivity.this.startActivityForResult(Intent.createChooser(intent, "اختار ملف"), MainActivity.REQ_FILE);
+                    return true;
+                } catch (Throwable unused) {
+                    MainActivity.this.filePathCallback = null;
+                    return false;
+                }
+            }
+        });
+        this.web.addJavascriptInterface(new Bridge(), "ChatXmNative");
+        this.lm = new LocalModel(this, this.web);
+        this.web.loadUrl("file:///android_asset/www/index.html");
         try {
-            tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
-                public void onInit(int status) {
-                    if (status == TextToSpeech.SUCCESS) {
-                        ttsReady = true;
+            this.tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() { // from class: com.chatxm.app.MainActivity.3
+                @Override // android.speech.tts.TextToSpeech.OnInitListener
+                public void onInit(int i) {
+                    if (i == 0) {
+                        MainActivity.this.ttsReady = true;
                         try {
-                            int ok = tts.setLanguage(new Locale("ar", "EG"));
-                            ttsArOk = !(ok == TextToSpeech.LANG_MISSING_DATA || ok == TextToSpeech.LANG_NOT_SUPPORTED);
-                            if (!ttsArOk) tts.setLanguage(Locale.getDefault());
-                            tts.setSpeechRate(1.0f);
-                        } catch (Throwable t) { Log.w(TAG, "tts lang " + t); }
+                            int language = MainActivity.this.tts.setLanguage(new Locale("ar", "EG"));
+                            MainActivity.this.ttsArOk = (language == -1 || language == -2) ? false : true;
+                            if (!MainActivity.this.ttsArOk) {
+                                MainActivity.this.tts.setLanguage(Locale.getDefault());
+                            }
+                            MainActivity.this.tts.setSpeechRate(1.0f);
+                        } catch (Throwable th2) {
+                            Log.w(MainActivity.TAG, "tts lang " + th2);
+                        }
                     }
                 }
             });
-        } catch (Throwable t) { Log.w(TAG, "tts " + t); }
+        } catch (Throwable th2) {
+            Log.w(TAG, "tts " + th2);
+        }
     }
 
-    /* ---------------- speech recognition ---------------- */
-    private void startListening() {
-        if (Build.VERSION.SDK_INT >= 23 &&
-                checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+    /* JADX INFO: Access modifiers changed from: private */
+    public void startListening() {
+        if (checkSelfPermission("android.permission.RECORD_AUDIO") != 0) {
+            requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, REQ_MIC);
             js("window.__voice&&window.__voice({type:'error',msg:'محتاج إذن المايك'})");
-            return;
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+        } else if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             js("window.__voice&&window.__voice({type:'error',code:'no_recognizer',msg:'مفيش خدمة تحويل كلام لنص على الجهاز ده'})");
-            return;
+        } else {
+            runOnUiThread(new Runnable() { // from class: com.chatxm.app.MainActivity.4
+                @Override // java.lang.Runnable
+                public void run() {
+                    try {
+                        if (MainActivity.this.sr != null) {
+                            MainActivity.this.sr.destroy();
+                            MainActivity.this.sr = null;
+                        }
+                        MainActivity mainActivity = MainActivity.this;
+                        mainActivity.sr = SpeechRecognizer.createSpeechRecognizer(mainActivity);
+                        MainActivity.this.sr.setRecognitionListener(new RecognitionListener() { // from class: com.chatxm.app.MainActivity.4.1
+                            @Override // android.speech.RecognitionListener
+                            public void onBeginningOfSpeech() {
+                            }
+
+                            @Override // android.speech.RecognitionListener
+                            public void onBufferReceived(byte[] bArr) {
+                            }
+
+                            @Override // android.speech.RecognitionListener
+                            public void onEndOfSpeech() {
+                            }
+
+                            @Override // android.speech.RecognitionListener
+                            public void onEvent(int i, Bundle bundle) {
+                            }
+
+                            @Override // android.speech.RecognitionListener
+                            public void onPartialResults(Bundle bundle) {
+                                try {
+                                    ArrayList<String> partial = bundle == null ? null : bundle.getStringArrayList("results_recognition");
+                                    if (partial != null && !partial.isEmpty() && partial.get(0) != null) {
+                                        MainActivity.this.js("window.__voice&&window.__voice({type:'partial',text:" + MainActivity.quote(partial.get(0)) + "})");
+                                    }
+                                } catch (Throwable unused) {
+                                }
+                            }
+
+                            @Override // android.speech.RecognitionListener
+                            public void onRmsChanged(float f) {
+                            }
+
+                            @Override // android.speech.RecognitionListener
+                            public void onReadyForSpeech(Bundle bundle) {
+                                MainActivity.this.js("window.__voice&&window.__voice({type:'start'})");
+                            }
+
+                            @Override // android.speech.RecognitionListener
+                            public void onError(int i) {
+                                MainActivity.this.js("window.__voice&&window.__voice({type:'error',msg:'" + MainActivity.this.errMsg(i) + "'})");
+                                MainActivity.this.js("window.__voice&&window.__voice({type:'end'})");
+                            }
+
+                            @Override // android.speech.RecognitionListener
+                            public void onResults(Bundle bundle) {
+                                ArrayList<String> stringArrayList = bundle.getStringArrayList("results_recognition");
+                                String str = (stringArrayList == null || stringArrayList.isEmpty()) ? "" : stringArrayList.get(0);
+                                MainActivity.this.js("window.__voice&&window.__voice({type:'result',text:" + MainActivity.quote(str) + "})");
+                                MainActivity.this.js("window.__voice&&window.__voice({type:'end'})");
+                            }
+                        });
+                        Intent intent = new Intent("android.speech.action.RECOGNIZE_SPEECH");
+                        intent.putExtra("android.speech.extra.LANGUAGE_MODEL", "free_form");
+                        intent.putExtra("android.speech.extra.LANGUAGE", "ar-EG");
+                        intent.putExtra("android.speech.extra.LANGUAGE_PREFERENCE", "ar-EG");
+                        intent.putExtra("android.speech.extra.MAX_RESULTS", 1);
+                        intent.putExtra("android.speech.extra.PARTIAL_RESULTS", false);
+                        MainActivity.this.sr.startListening(intent);
+                    } catch (Throwable unused) {
+                        MainActivity.this.js("window.__voice&&window.__voice({type:'error',msg:'مش قادر أشغل المايك'})");
+                    }
+                }
+            });
         }
-        runOnUiThread(new Runnable() {
+    }
+
+    /* JADX INFO: Access modifiers changed from: private */
+    public static String quote(String str) {
+        if (str == null) {
+            str = "";
+        }
+        StringBuilder sb = new StringBuilder("\"");
+        for (int i = 0; i < str.length(); i++) {
+            char charAt = str.charAt(i);
+            if (charAt == '\t') {
+                sb.append("\\t");
+            } else if (charAt == '\n') {
+                sb.append("\\n");
+            } else if (charAt == '\r') {
+                sb.append("\\r");
+            } else if (charAt == '\"') {
+                sb.append("\\\"");
+            } else if (charAt == '\\') {
+                sb.append("\\\\");
+            } else if (charAt < ' ') {
+                sb.append(String.format("\\u%04x", Integer.valueOf(charAt)));
+            } else {
+                sb.append(charAt);
+            }
+        }
+        sb.append("\"");
+        return sb.toString();
+    }
+
+    /* JADX INFO: Access modifiers changed from: private */
+    public void js(final String str) {
+        runOnUiThread(new Runnable() { // from class: com.chatxm.app.MainActivity.5
+            @Override // java.lang.Runnable
             public void run() {
                 try {
-                    if (sr != null) { sr.destroy(); sr = null; }
-                    sr = SpeechRecognizer.createSpeechRecognizer(MainActivity.this);
-                    sr.setRecognitionListener(new RecognitionListener() {
-                        public void onReadyForSpeech(Bundle p) { js("window.__voice&&window.__voice({type:'start'})"); }
-                        public void onBeginningOfSpeech() {}
-                        public void onRmsChanged(float v) {}
-                        public void onBufferReceived(byte[] v) {}
-                        public void onEndOfSpeech() {}
-                        public void onEvent(int t, Bundle p) {}
-                        public void onError(int code) {
-                            js("window.__voice&&window.__voice({type:'error',msg:'" + errMsg(code) + "'})");
-                            js("window.__voice&&window.__voice({type:'end'})");
-                        }
-                        public void onResults(Bundle res) {
-                            ArrayList<String> list = res.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                            String text = (list != null && !list.isEmpty()) ? list.get(0) : "";
-                            js("window.__voice&&window.__voice({type:'result',text:" + quote(text) + "})");
-                            js("window.__voice&&window.__voice({type:'end'})");
-                        }
-                        public void onPartialResults(Bundle p) {}
-                    });
-                    Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
-                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG");
-                    i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-                    i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-                    sr.startListening(i);
-                } catch (Throwable t) {
-                    js("window.__voice&&window.__voice({type:'error',msg:'مش قادر أشغل المايك'})");
+                    MainActivity.this.web.evaluateJavascript(str, null);
+                } catch (Throwable unused) {
                 }
             }
         });
     }
 
-    private String errMsg(int code) {
-        switch (code) {
-            case SpeechRecognizer.ERROR_NO_MATCH: return "مش سمعت كلام واضح، جرّب تاني";
-            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "مفيش صوت، جرّب تاني";
-            case SpeechRecognizer.ERROR_NETWORK:
-            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "خدمة الصوت محتاجة إنترنت";
-            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "محتاج إذن المايك";
-            default: return "حصل خطأ في الصوت، جرّب تاني";
-        }
-    }
-
-    private static String quote(String s) {
-        if (s == null) s = "";
-        StringBuilder sb = new StringBuilder("\"");
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            switch (c) {
-                case '"': sb.append("\\\""); break;
-                case '\\': sb.append("\\\\"); break;
-                case '\n': sb.append("\\n"); break;
-                case '\r': sb.append("\\r"); break;
-                case '\t': sb.append("\\t"); break;
-                default:
-                    if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
-                    else sb.append(c);
-            }
-        }
-        return sb.append("\"").toString();
-    }
-
-    private void js(final String code) {
-        runOnUiThread(new Runnable() {
-            public void run() {
-                try { web.evaluateJavascript(code, null); } catch (Throwable t) {}
-            }
-        });
-    }
-
-    /* ---------------- JS bridge ---------------- */
+    /* loaded from: /tmp/apk/classes.dex */
     public class Bridge {
         @JavascriptInterface
-        public String platform() { return "android"; }
+        public String platform() {
+            return "android";
+        }
+
+        public Bridge() {
+        }
 
         @JavascriptInterface
-        public void speak(String text, String lang) {
-            if (tts == null || text == null) return;
+        public void speak(String str, String str2) {
+            if (MainActivity.this.tts == null || str == null) {
+                return;
+            }
             try {
-                tts.stop();
-                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "xm");
-            } catch (Throwable t) { Log.w(TAG, "speak " + t); }
+                MainActivity.this.tts.stop();
+                MainActivity.this.tts.speak(str, 0, null, "xm");
+            } catch (Throwable th) {
+                Log.w(MainActivity.TAG, "speak " + th);
+            }
         }
 
         @JavascriptInterface
         public void stopSpeak() {
-            try { if (tts != null) tts.stop(); } catch (Throwable t) {}
-        }
-
-        @JavascriptInterface
-        public void listen() { startListening(); }
-
-        @JavascriptInterface
-        public void copy(String text) {
             try {
-                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(ClipData.newPlainText("Chat Xm", text));
-            } catch (Throwable t) {}
+                if (MainActivity.this.tts != null) {
+                    MainActivity.this.tts.stop();
+                }
+            } catch (Throwable unused) {
+            }
         }
 
         @JavascriptInterface
-        public void share(final String text) {
-            if (text == null || text.length() == 0) return;
-            runOnUiThread(new Runnable() {
+        public void listen() {
+            MainActivity.this.startListening();
+        }
+
+        @JavascriptInterface
+        public void copy(String str) {
+            try {
+                ((ClipboardManager) MainActivity.this.getSystemService("clipboard")).setPrimaryClip(ClipData.newPlainText("Chat Xm", str));
+            } catch (Throwable unused) {
+            }
+        }
+
+        @JavascriptInterface
+        public void share(final String str) {
+            if (str == null || str.length() == 0) {
+                return;
+            }
+            MainActivity.this.runOnUiThread(new Runnable() { // from class: com.chatxm.app.MainActivity.Bridge.1
+                @Override // java.lang.Runnable
                 public void run() {
                     try {
-                        Intent i = new Intent(Intent.ACTION_SEND);
-                        i.setType("text/plain");
-                        i.putExtra(Intent.EXTRA_TEXT, text);
-                        startActivity(Intent.createChooser(i, "مشاركة"));
-                    } catch (Throwable t) { Log.w(TAG, "share " + t); }
+                        Intent intent = new Intent("android.intent.action.SEND");
+                        intent.setType("text/plain");
+                        intent.putExtra("android.intent.extra.TEXT", str);
+                        MainActivity.this.startActivity(Intent.createChooser(intent, "مشاركة"));
+                    } catch (Throwable th) {
+                        Log.w(MainActivity.TAG, "share " + th);
+                    }
                 }
             });
         }
 
         @JavascriptInterface
         public String ttsStatus() {
-            if (tts == null || !ttsReady) return "none";
-            return ttsArOk ? "ar" : "no_ar";
+            return (MainActivity.this.tts == null || !MainActivity.this.ttsReady) ? "none" : MainActivity.this.ttsArOk ? "ar" : "no_ar";
         }
 
         @JavascriptInterface
         public void openTtsSettings() {
-            runOnUiThread(new Runnable() {
+            MainActivity.this.runOnUiThread(new Runnable() { // from class: com.chatxm.app.MainActivity.Bridge.2
+                @Override // java.lang.Runnable
                 public void run() {
                     try {
-                        startActivity(new Intent("com.android.settings.TTS_SETTINGS"));
-                    } catch (Throwable t) {
-                        try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); } catch (Throwable t2) {}
+                        try {
+                            MainActivity.this.startActivity(new Intent("com.android.settings.TTS_SETTINGS"));
+                        } catch (Throwable unused) {
+                        }
+                    } catch (Throwable unused2) {
+                        MainActivity.this.startActivity(new Intent("android.settings.SETTINGS"));
                     }
                 }
             });
@@ -297,142 +374,315 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void openVoiceSettings() {
-            runOnUiThread(new Runnable() {
+            MainActivity.this.runOnUiThread(new Runnable() { // from class: com.chatxm.app.MainActivity.Bridge.3
+                @Override // java.lang.Runnable
                 public void run() {
                     try {
-                        startActivity(new Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS));
-                    } catch (Throwable t) {
-                        try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); } catch (Throwable t2) {}
+                        try {
+                            MainActivity.this.startActivity(new Intent("android.settings.VOICE_INPUT_SETTINGS"));
+                        } catch (Throwable unused) {
+                        }
+                    } catch (Throwable unused2) {
+                        MainActivity.this.startActivity(new Intent("android.settings.SETTINGS"));
                     }
                 }
             });
         }
 
         @JavascriptInterface
-        public void shareImage(String dataUrl, String name) {
+        public void shareImage(final String str, String str2) {
+            if (str == null) {
+                return;
+            }
             try {
-                if (dataUrl == null) return;
-                int comma = dataUrl.indexOf(',');
-                String b64 = comma > 0 ? dataUrl.substring(comma + 1) : dataUrl;
-                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
-                File dir = new File(getCacheDir(), "share");
-                if (!dir.exists()) dir.mkdirs();
-                String base = (name == null || name.trim().length() == 0) ? "chatxm-" + System.currentTimeMillis() : name.trim();
-                base = base.replaceAll("[^A-Za-z0-9_-]", "");
-                if (base.length() == 0) base = "chatxm-" + System.currentTimeMillis();
-                final File out = new File(dir, base + ".jpg");
-                FileOutputStream fos = new FileOutputStream(out);
-                fos.write(bytes);
+                String str3 = str;
+                int indexOf = str3.indexOf(44);
+                if (indexOf > 0) {
+                    str3 = str3.substring(indexOf + 1);
+                }
+                byte[] decode = Base64.decode(str3, 0);
+                File dir = new File(MainActivity.this.getCacheDir(), "share");
+                if (!dir.exists()) {
+                    dir.mkdirs();
+                }
+                String name = (str2 == null || str2.trim().length() == 0)
+                        ? "chatxm-" + System.currentTimeMillis()
+                        : str2.trim();
+                name = name.replaceAll("[^A-Za-z0-9_-]", "");
+                if (name.length() == 0) {
+                    name = "chatxm-" + System.currentTimeMillis();
+                }
+                if (!name.endsWith(".png") && !name.endsWith(".jpg")) {
+                    name = name + ".jpg";
+                }
+                final File file = new File(dir, name);
+                FileOutputStream fos = new FileOutputStream(file);
+                fos.write(decode);
                 fos.flush();
                 fos.close();
-                runOnUiThread(new Runnable() {
+                final String mime = name.endsWith(".png") ? "image/png" : "image/jpeg";
+                MainActivity.this.runOnUiThread(new Runnable() {
+                    @Override // java.lang.Runnable
                     public void run() {
                         try {
-                            Uri u = Uri.parse("content://" + FileShareProvider.AUTHORITY + "/" + out.getName());
-                            Intent i = new Intent(Intent.ACTION_SEND);
-                            i.setType("image/jpeg");
-                            i.putExtra(Intent.EXTRA_STREAM, u);
-                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            startActivity(Intent.createChooser(i, "مشاركة الصورة"));
-                        } catch (Throwable t) { Log.w(TAG, "shareImage send " + t); }
+                            Uri uri = Uri.parse("content://" + FileShareProvider.AUTHORITY + "/share/" + file.getName());
+                            Intent intent = new Intent("android.intent.action.SEND");
+                            intent.setType(mime);
+                            intent.putExtra("android.intent.extra.STREAM", uri);
+                            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            MainActivity.this.startActivity(Intent.createChooser(intent, "ابعت الصورة"));
+                        } catch (Throwable th) {
+                            Log.w(MainActivity.TAG, "shareImage chooser " + th);
+                        }
                     }
                 });
-            } catch (Throwable t) { Log.w(TAG, "shareImage " + t); }
+            } catch (Throwable th) {
+                Log.w(MainActivity.TAG, "shareImage " + th);
+            }
         }
 
         @JavascriptInterface
-        public void saveImage(String dataUrl, String name) {
+        public String localStatus() {
             try {
-                int comma = dataUrl.indexOf(',');
-                String b64 = comma > 0 ? dataUrl.substring(comma + 1) : dataUrl;
-                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
-                String fname = name + ".jpg";
+                return MainActivity.this.lm == null ? "{}" : MainActivity.this.lm.statusJson();
+            } catch (Throwable unused) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void localStart() {
+            try {
+                if (MainActivity.this.lm != null) {
+                    MainActivity.this.lm.start();
+                }
+            } catch (Throwable unused) {
+            }
+        }
+
+        @JavascriptInterface
+        public void localStop() {
+            try {
+                if (MainActivity.this.lm != null) {
+                    MainActivity.this.lm.stop();
+                }
+            } catch (Throwable unused) {
+            }
+        }
+
+        @JavascriptInterface
+        public void localDownload() {
+            try {
+                if (MainActivity.this.lm != null) {
+                    MainActivity.this.lm.download();
+                }
+            } catch (Throwable unused) {
+            }
+        }
+
+        @JavascriptInterface
+        public void localDelete() {
+            try {
+                if (MainActivity.this.lm != null) {
+                    MainActivity.this.lm.deleteModel();
+                }
+            } catch (Throwable unused) {
+            }
+        }
+
+        @JavascriptInterface
+        public void saveFile(String name, String text) {
+            try {
+                String fileName = (name == null || name.trim().length() == 0) ? "chatxm-backup.json" : name.trim();
+                fileName = fileName.replaceAll("[^A-Za-z0-9._-]", "");
+                if (fileName.length() == 0) {
+                    fileName = "chatxm-backup.json";
+                }
+                byte[] bytes = (text == null ? "" : text).getBytes("UTF-8");
+                String where;
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues cv = new ContentValues();
-                    cv.put(MediaStore.Images.Media.DISPLAY_NAME, fname);
-                    cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-                    cv.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ChatXm");
-                    Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
-                    if (uri != null) {
-                        OutputStream os = getContentResolver().openOutputStream(uri);
-                        os.write(bytes); os.flush(); os.close();
+                    cv.put("_display_name", fileName);
+                    cv.put("mime_type", "application/json");
+                    cv.put("relative_path", String.valueOf(Environment.DIRECTORY_DOWNLOADS) + "/ChatXm");
+                    Uri target = MainActivity.this.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (target == null) {
+                        throw new IllegalStateException("no target");
+                    }
+                    OutputStream os = MainActivity.this.getContentResolver().openOutputStream(target);
+                    os.write(bytes);
+                    os.flush();
+                    os.close();
+                    where = "التنزيلات/ChatXm/" + fileName;
+                } else {
+                    File dir = MainActivity.this.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (dir == null) {
+                        dir = MainActivity.this.getFilesDir();
+                    }
+                    if (!dir.exists()) {
+                        dir.mkdirs();
+                    }
+                    File f = new File(dir, fileName);
+                    FileOutputStream fos = new FileOutputStream(f);
+                    fos.write(bytes);
+                    fos.flush();
+                    fos.close();
+                    where = f.getAbsolutePath();
+                }
+                MainActivity.this.js("window.__savedFile&&window.__savedFile({ok:true,path:" + MainActivity.quote(where) + "})");
+            } catch (Throwable th) {
+                Log.w(MainActivity.TAG, "saveFile " + th);
+                MainActivity.this.js("window.__savedFile&&window.__savedFile({ok:false})");
+            }
+        }
+
+        @JavascriptInterface
+        public void saveImage(String str, String str2) {
+            try {
+                int indexOf = str.indexOf(44);
+                if (indexOf > 0) {
+                    str = str.substring(indexOf + 1);
+                }
+                byte[] decode = Base64.decode(str, 0);
+                String str3 = String.valueOf(str2) + ".jpg";
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues contentValues = new ContentValues();
+                    contentValues.put("_display_name", str3);
+                    contentValues.put("mime_type", "image/jpeg");
+                    contentValues.put("relative_path", String.valueOf(Environment.DIRECTORY_PICTURES) + "/ChatXm");
+                    Uri insert = MainActivity.this.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues);
+                    if (insert != null) {
+                        OutputStream openOutputStream = MainActivity.this.getContentResolver().openOutputStream(insert);
+                        openOutputStream.write(decode);
+                        openOutputStream.flush();
+                        openOutputStream.close();
                     }
                 } else {
-                    java.io.File dir = new java.io.File(Environment.getExternalStoragePublicDirectory(
-                            Environment.DIRECTORY_PICTURES), "ChatXm");
-                    if (!dir.exists()) dir.mkdirs();
-                    java.io.File f = new java.io.File(dir, fname);
-                    java.io.FileOutputStream fo = new java.io.FileOutputStream(f);
-                    fo.write(bytes); fo.flush(); fo.close();
+                    File file = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), MainActivity.TAG);
+                    if (!file.exists()) {
+                        file.mkdirs();
+                    }
+                    FileOutputStream fileOutputStream = new FileOutputStream(new File(file, str3));
+                    fileOutputStream.write(decode);
+                    fileOutputStream.flush();
+                    fileOutputStream.close();
                 }
-                js("window.__saved&&window.__saved({ok:true})");
-            } catch (Throwable t) {
-                js("window.__saved&&window.__saved({ok:false})");
+                MainActivity.this.js("window.__saved&&window.__saved({ok:true})");
+            } catch (Throwable unused) {
+                MainActivity.this.js("window.__saved&&window.__saved({ok:false})");
             }
         }
     }
 
-    /* ---------------- lifecycle ---------------- */
-    @Override
-    protected void onActivityResult(int req, int res, Intent data) {
-        if (req == REQ_FILE) {
-            Uri[] out = null;
-            if (res == RESULT_OK && data != null) {
-                if (data.getData() != null) out = new Uri[]{data.getData()};
-                else if (data.getClipData() != null) {
-                    ClipData cd = data.getClipData();
-                    out = new Uri[cd.getItemCount()];
-                    for (int i = 0; i < cd.getItemCount(); i++) out[i] = cd.getItemAt(i).getUri();
+    @Override // android.app.Activity
+    protected void onActivityResult(int i, int i2, Intent intent) {
+        if (i == REQ_FILE) {
+            Uri[] uriArr = null;
+            if (i2 == -1 && intent != null) {
+                if (intent.getData() != null) {
+                    uriArr = new Uri[]{intent.getData()};
+                } else if (intent.getClipData() != null) {
+                    ClipData clipData = intent.getClipData();
+                    uriArr = new Uri[clipData.getItemCount()];
+                    for (int i3 = 0; i3 < clipData.getItemCount(); i3++) {
+                        uriArr[i3] = clipData.getItemAt(i3).getUri();
+                    }
                 }
             }
-            if (filePathCallback != null) { filePathCallback.onReceiveValue(out); filePathCallback = null; }
+            if (this.filePathCallback != null) {
+                this.filePathCallback.onReceiveValue(uriArr);
+                this.filePathCallback = null;
+            }
             return;
         }
-        super.onActivityResult(req, res, data);
+        super.onActivityResult(i, i2, intent);
     }
 
-    @Override
-    public void onRequestPermissionsResult(int req, String[] perms, int[] grant) {
-        super.onRequestPermissionsResult(req, perms, grant);
-        if (req == REQ_MIC && grant.length > 0 && grant[0] == PackageManager.PERMISSION_GRANTED) {
+    @Override // android.app.Activity
+    public void onRequestPermissionsResult(int i, String[] strArr, int[] iArr) {
+        super.onRequestPermissionsResult(i, strArr, iArr);
+        if (i == REQ_MIC && iArr.length > 0 && iArr[0] == 0) {
             startListening();
         }
     }
 
-    @Override
-    public boolean onKeyDown(int code, KeyEvent ev) {
-        if (code == KeyEvent.KEYCODE_BACK) {
-            /* let the page close its own sheet or preview first; only leave the app when it has nothing to close */
-            final long now = System.currentTimeMillis();
-            final boolean second = (now - lastBack) < 2000;
-            runOnUiThread(new Runnable() {
+    @Override // android.app.Activity, android.view.KeyEvent.Callback
+    public boolean onKeyDown(int i, KeyEvent keyEvent) {
+        if (i == 4) {
+            final long currentTimeMillis = System.currentTimeMillis();
+            final boolean z = currentTimeMillis - this.lastBack < 2000;
+            runOnUiThread(new Runnable() { // from class: com.chatxm.app.MainActivity.6
+                @Override // java.lang.Runnable
                 public void run() {
                     try {
-                        web.evaluateJavascript("(window.__xm && window.__xm.back) ? window.__xm.back() : 'exit'",
-                            new android.webkit.ValueCallback<String>() {
-                                public void onReceiveValue(String value) {
-                                    String v = value == null ? "" : value.replace("\"", "");
-                                    if (v.equals("handled")) { lastBack = 0L; return; }
-                                    if (second) { finish(); return; }
-                                    lastBack = now;
-                                    try { Toast.makeText(MainActivity.this, "دوس رجوع تاني عشان تخرج", Toast.LENGTH_SHORT).show(); } catch (Throwable t) {}
+                        WebView webView = MainActivity.this.web;
+                        final boolean z2 = z;
+                        final long j = currentTimeMillis;
+                        webView.evaluateJavascript("(window.__xm && window.__xm.back) ? window.__xm.back() : 'exit'", new ValueCallback<String>() { // from class: com.chatxm.app.MainActivity.6.1
+                            @Override // android.webkit.ValueCallback
+                            public void onReceiveValue(String str) {
+                                if ((str != null ? str.replace("\"", "") : "").equals("handled")) {
+                                    MainActivity.this.lastBack = 0L;
+                                } else {
+                                    if (!z2) {
+                                        MainActivity.this.lastBack = j;
+                                        try {
+                                            Toast.makeText(MainActivity.this, "دوس رجوع تاني عشان تخرج", 0).show();
+                                            return;
+                                        } catch (Throwable unused) {
+                                            return;
+                                        }
+                                    }
+                                    MainActivity.this.finish();
                                 }
-                            });
-                    } catch (Throwable t) {
-                        if (second) finish(); else lastBack = now;
+                            }
+                        });
+                    } catch (Throwable unused) {
+                        if (z) {
+                            MainActivity.this.finish();
+                        } else {
+                            MainActivity.this.lastBack = currentTimeMillis;
+                        }
                     }
                 }
             });
             return true;
         }
-        return super.onKeyDown(code, ev);
+        return super.onKeyDown(i, keyEvent);
     }
 
-    @Override
+    @Override // android.app.Activity
     protected void onDestroy() {
-        try { if (sr != null) { sr.destroy(); sr = null; } } catch (Throwable t) {}
-        try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Throwable t) {}
-        try { if (web != null) { web.destroy(); } } catch (Throwable t) {}
+        try {
+            SpeechRecognizer speechRecognizer = this.sr;
+            if (speechRecognizer != null) {
+                speechRecognizer.destroy();
+                this.sr = null;
+            }
+        } catch (Throwable unused) {
+        }
+        try {
+            TextToSpeech textToSpeech = this.tts;
+            if (textToSpeech != null) {
+                textToSpeech.stop();
+                this.tts.shutdown();
+            }
+        } catch (Throwable unused2) {
+        }
+        try {
+            LocalModel localModel = this.lm;
+            if (localModel != null) {
+                localModel.stop();
+            }
+        } catch (Throwable unused3) {
+        }
+        try {
+            WebView webView = this.web;
+            if (webView != null) {
+                webView.destroy();
+            }
+        } catch (Throwable unused4) {
+        }
         super.onDestroy();
     }
 }

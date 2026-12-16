@@ -1,14 +1,13 @@
 #!/bin/bash
-# Chat Xm — APK build (no Gradle, no Android Studio: aapt2 + javac + d8 + zipalign + apksigner)
+# Chat Xm — APK build (no Gradle, no Android Studio: aapt2 + ecj + d8 + zipalign + apksigner)
 set -e
-SDK=/tmp/sdk
-BT=$SDK/bt/android-14
-PLAT=$SDK/p34/android-34-ext12/android.jar
-PROJ=$HOME/chatxm
+BT=/tmp/sdk_bt/android-14
+PLAT=/tmp/sdk_plat/android-34-ext12/android.jar
+ECJ=/tmp/ecj.jar
+PROJ=$(cd "$(dirname "$0")" && pwd)
 OUT=$PROJ/out
 KS=$PROJ/chatxm.keystore
-# signing keystore password comes from your environment; never commit it
-KSPASS=${CHATXM_KS_PASS:?set CHATXM_KS_PASS to the local keystore password}
+KSPASS=${CHATXM_KS_PASS:?set CHATXM_KS_PASS}
 VN=$(grep -o 'versionName="[^"]*"' "$PROJ/AndroidManifest.xml" | head -1 | cut -d'"' -f2)
 
 cd "$PROJ"
@@ -30,7 +29,7 @@ echo "[2/6] aapt2 link"
 
 echo "[3/6] javac"
 find src "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
-java -jar /tmp/ecj.jar -source 8 -target 8 -encoding UTF-8 -nowarn -proceedOnError \
+java -jar "$ECJ" -source 8 -target 8 -encoding UTF-8 -nowarn \
   -classpath "$PLAT" -d "$OUT/classes" @"$OUT/sources.txt" 2>&1 | tail -20
 
 echo "[4/6] d8"
@@ -43,6 +42,7 @@ cd "$OUT"
 zip -q -j unsigned.apk dex/classes.dex
 cd "$PROJ"
 zip -q -r "$OUT/unsigned.apk" assets
+[ -d lib ] && zip -q -r "$OUT/unsigned.apk" lib
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
 echo "[6/6] sign"
@@ -58,4 +58,4 @@ fi
 
 echo "--- done"
 ls -la "$PROJ/ChatXm-$VN.apk"
-"$BT/apksigner" verify --print-certs "$PROJ/ChatXm-$VN.apk" | head -5
+"$BT/apksigner" verify --print-certs "$PROJ/ChatXm-$VN.apk" | head -3

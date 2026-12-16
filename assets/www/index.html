@@ -69,6 +69,13 @@
     <div class="msgs" id="msgs"></div>
 
     <div class="composer-wrap">
+      <div class="model-bar">
+        <button class="btn model-pill" id="btn-model" aria-label="اختار النموذج">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <span id="model-lbl">سريع</span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
       <div class="imgmode" id="imgmode" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.5V6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="9" cy="9.5" r="1.6" fill="currentColor"/><path d="M4.5 17l4.6-4.3 3.2 2.8 2.6-2.2 4.6 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
         <span>وضع الصور: اوصف اللي عايزه</span>
@@ -120,6 +127,11 @@
       </div>
     </div>
 
+    <button class="btn to-start" id="to-start" aria-label="ارجع لأول المحادثة" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>أول المحادثة</span>
+    </button>
+
     <button class="btn to-bottom" id="to-bottom" aria-label="انزل لآخر المحادثة" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>الأحدث</span>
@@ -127,6 +139,7 @@
 
     <input type="file" id="file-input" accept="*/*" style="display:none">
     <input type="file" id="img-input" accept="image/*" style="display:none">
+    <input type="file" id="import-input" accept="application/json,.json" style="display:none">
   </section>
 
   <!-- ================= SHEET (menu / chats / settings / saved / files / about) ================= -->
@@ -190,6 +203,18 @@
         <div id="chat-list" class="list"></div>
       </div>
 
+      <div class="sheet-view" data-view="model">
+        <div class="sheet-head">
+          <button class="btn sheet-back" data-close-sheet="1" aria-label="اقفل">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>اقفل</span>
+          </button>
+          <span>النموذج</span>
+        </div>
+        <div class="model-hint">كل محادثة بتفضل على النموذج اللي تختاره ليها، والاختيار محفوظ.</div>
+        <div id="model-list" class="model-list"></div>
+      </div>
+
       <div class="sheet-view" data-view="settings">
         <div class="sheet-head">
           <button class="btn sheet-back" data-back-sheet="menu" aria-label="رجوع">
@@ -197,6 +222,29 @@
             <span>رجوع</span>
           </button>
           <span>الإعدادات</span>
+        </div>
+        <div class="local-card">
+          <div class="lc-head">
+            <b>النموذج المحلي</b>
+            <span class="lc-badge off" id="local-badge">مش متحمّل</span>
+          </div>
+          <div class="lc-line" id="local-line">نموذج بيشتغل على الجهاز من غير نت خالص.</div>
+          <div class="lc-bar" id="local-bar" hidden><i id="local-bar-i"></i></div>
+          <div class="lc-actions">
+            <button class="btn ibtn" id="local-dl">نزّل النموذج</button>
+            <button class="btn ibtn" id="local-del" hidden>امسح النموذج</button>
+          </div>
+        </div>
+        <div class="bk-row">
+          <div class="bk-head">
+            <b>محادثاتك على جهازك</b>
+            <span>خُد نسخة قبل أي تحديث، وارجعها في أي وقت.</span>
+          </div>
+          <div class="bk-acts">
+            <button class="btn ibtn" id="btn-export">احفظ نسخة</button>
+            <button class="btn ibtn" id="btn-import">رجّع نسخة</button>
+          </div>
+          <div class="bk-note" id="bk-note"></div>
         </div>
         <label class="field"><span>اسمك</span><input id="set-name" type="text" placeholder="اسمك"></label>
         <label class="field"><span>تعليمات دائمة للمساعد</span>

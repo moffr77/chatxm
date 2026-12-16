@@ -965,3 +965,98 @@ html[data-theme="light"] {
 
 /* a search hit shows the line that matched */
 .list .it .d.hit { color: var(--accent); }
+
+/* ---- every tappable control is at least 44x44, so a thumb lands on it ---- */
+.hbtn, .abtn, .ibtn, .sheet-back, .preview-x, .preview-send, .to-bottom,
+.list .x, .toast .t-act, .msg-tools .mini, .ce-chip, .menu-item,
+.pill-main, .composer .btn { min-height: 44px; }
+.msg-tools .mini, .list .x, .toast .t-act, .ibtn, .sheet-back, .preview-x,
+.preview-send, .to-bottom { min-width: 44px; }
+.msg-tools .mini { padding: 0 13px; justify-content: center; }
+.hbtn { padding: 0 13px; }
+.ibtn { padding: 0 12px; }
+.list .x { padding: 0 12px; justify-content: center; }
+/* the newest reply's tool row stays clear of the composer */
+#msgs { padding-bottom: 6px; }
+/* the chat row keeps room for the title: tighter gaps, chips stay 44 tall */
+.list .item { gap: 8px; }
+.list .x { padding: 0 9px; font-size: 12.5px; gap: 4px; }
+.list .x svg { width: 13px; height: 13px; }
+.list .it .n { font-size: 14.5px; }
+
+/* ---- per-chat model pill, model sheet, jump-to-start ---- */
+.model-bar { display: flex; justify-content: flex-start; padding: 0 2px 8px; }
+.model-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 44px; padding: 0 14px; border-radius: 999px;
+  background: var(--chip); color: var(--text-2);
+  border: 1px solid var(--line); font-size: 13px; font-weight: 600;
+}
+.model-pill svg { width: 15px; height: 15px; }
+.model-pill .chev { width: 13px; height: 13px; opacity: .75; }
+.model-pill:active { color: var(--accent); border-color: var(--accent); }
+.model-hint { font-size: 12.5px; color: var(--text-3); line-height: 1.6; padding: 0 2px 10px; }
+.model-list { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 10px; }
+.model-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 58px; padding: 10px 13px; border-radius: 14px;
+  background: var(--surface-2); border: 1px solid transparent;
+  color: var(--text); text-align: start; font: inherit; cursor: pointer;
+}
+.model-row.cur { border-color: var(--accent); }
+.model-row .mr-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.model-row .mr-t b { font-size: 14.5px; font-weight: 700; }
+.model-row .mr-t span { font-size: 12.5px; color: var(--text-2); }
+.model-row .mr-ck { width: 22px; height: 22px; color: var(--accent); flex: 0 0 auto; }
+.model-row .mr-ck svg { width: 22px; height: 22px; }
+.to-start {
+  position: absolute; inset-inline-start: 16px;
+  top: calc(74px + env(safe-area-inset-top));
+  width: auto; height: 40px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--text-2);
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 13px; font-weight: 600; z-index: 30;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .32);
+}
+.to-start[hidden] { display: none; }
+.to-start svg { width: 16px; height: 16px; }
+.to-start:active { transform: scale(.96); color: var(--accent); }
+.msg.me .msg-tools { justify-content: flex-end; }
+
+/* ---- local model card in settings ---- */
+.local-card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 13px 14px; margin: 4px 0 14px; }
+.lc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
+.lc-head b { font-size: 14.5px; }
+.lc-badge { font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--chip); color: var(--text-2); }
+.lc-badge.on { background: rgba(52, 199, 89, .16); color: #34c759; }
+.lc-badge.ready { background: rgba(168, 85, 247, .16); color: var(--accent); }
+.lc-badge.busy { background: rgba(255, 159, 10, .16); color: #ff9f0a; }
+.lc-line { font-size: 12.5px; color: var(--text-2); line-height: 1.7; }
+.lc-bar { height: 6px; border-radius: 999px; background: var(--chip); overflow: hidden; margin: 9px 0 2px; }
+.lc-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s ease; }
+.lc-actions { display: flex; gap: 8px; margin-top: 10px; }
+.lc-actions .ibtn { flex: 1 1 0; }
+
+/* ---------- conversations: groups, pin, resume ---------- */
+.grp{font-size:12px;font-weight:600;color:var(--muted);padding:14px 4px 6px;letter-spacing:.2px}
+.grp:first-child{padding-top:2px}
+.item.pinned .n{font-weight:700}
+.x.pinb.on{color:var(--accent)}
+.resume-line{display:flex;justify-content:center;padding:10px 0 4px}
+.resume-line span{font-size:12px;color:var(--muted);background:var(--bg-soft);border-radius:999px;padding:5px 12px}
+.tfirst{font-size:11.5px;color:var(--muted);opacity:.75;align-self:center;margin-inline-start:auto;padding:0 4px;white-space:nowrap}
+.bk-row{border:1px solid var(--line);border-radius:14px;padding:12px 12px 10px;margin:6px 0 12px;background:var(--bg-soft)}
+.bk-head b{display:block;font-size:14px;margin-bottom:2px}
+.bk-head span{display:block;font-size:12px;color:var(--muted);line-height:1.5}
+.bk-acts{display:flex;gap:8px;margin-top:10px}
+.bk-acts .ibtn{flex:1;justify-content:center}
+.bk-note{font-size:12px;color:var(--muted);margin-top:8px;display:none}
+.bk-note.on{display:block}
+
+.list .x.more{padding:0 10px}
+.list .x.more svg{width:19px;height:19px}
+.menu-item.danger{color:#e5484d}
+.menu-item.danger svg{color:#e5484d}
+.list .x.more{background:none;color:var(--text-2)}
+.msg-meta{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);opacity:.7;margin:2px 4px 0;align-self:flex-start}
+.msg-meta svg{width:11px;height:11px;color:var(--accent)}
