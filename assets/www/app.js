@@ -1086,6 +1086,43 @@
     });
   }
 
+  /* ---------------- live web search for questions about right now ---------------- */
+  var SEARCH_CACHE = {};
+  var LIVE_CUES = /(النهاردة|اليوم|دلوقتي|دلوقت|حاليا|أخبار|اخبار|عاجل|سعر|أسعار|اسعار|الدولار|الدهب|الذهب|بورصة|مباراة|ماتش|نتيجة المباراة|موعد مباراة|الطقس|درجة الحرارة|2026)/;
+  var LIVE_ASK = /(ابحث|دور|دوّر|هات لي|جيب لي|مصادر|بحث)/;
+  function needsWeb(t) {
+    var x = String(t || '');
+    if (x.length < 6) return false;
+    if (LIVE_ASK.test(x)) return true;
+    return LIVE_CUES.test(x);
+  }
+  function webSearch(q) {
+    var key = String(q || '').trim().slice(0, 120);
+    if (SEARCH_CACHE[key]) return Promise.resolve(SEARCH_CACHE[key]);
+    var p = fetch(srvBase() + '/v1/search?q=' + encodeURIComponent(key), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var rows = (j && j.results) || [];
+        SEARCH_CACHE[key] = rows;
+        return rows;
+      })
+      .catch(function () { return []; });
+    return new Promise(function (resolve) {
+      var timer = setTimeout(function () { resolve([]); }, 11000);
+      p.then(function (rows) { clearTimeout(timer); resolve(rows); });
+    });
+  }
+  function searchNote(rows, q) {
+    if (!rows || !rows.length) return null;
+    var lines = rows.slice(0, 5).map(function (r, i) {
+      return (i + 1) + ') ' + (r.title || '') + ' — ' + (r.src || '') + '\n' + (r.snippet || '') + '\n' + (r.url || '');
+    }).join('\n\n');
+    return {
+      role: 'system',
+      content: 'نتائج بحث حديثة عن «' + q + '» (بتاريخ ' + todayLine() + '). استخدمها كأساس للرد واذكر المصادر بروابطها في آخر الرد تحت عنوان «المصادر»:\n\n' + lines
+    };
+  }
+
   function historyForApi(limit) {
     var c = ensureChat();
     var out = [{ role: 'system', content: systemPrompt() }];
@@ -1245,6 +1282,17 @@
 
     busy = true; setSendState();
     var t0 = Date.now(), tFirst = 0;
+    var liveRows = null, liveQ = '', searchP = null;
+    if (!imgData && needsWeb(text)) {
+      liveQ = text.slice(0, 160);
+      progressShow('بدوّر على مصادر حديثة…', null);
+      searchP = webSearch(liveQ).then(function (rows) {
+        liveRows = rows;
+        if (rows && rows.length) progressShow('لقيت ' + rows.length + ' مصادر، بكتب الرد…', null);
+        else progressHide();
+        return rows;
+      });
+    }
     var slowT = setTimeout(function () {
       if (busy && !liveText) toast('الخدمة بطيئة شوية النهاردة، استحملني لحظة…');
     }, 5000);
@@ -1276,7 +1324,13 @@
       else if (!mdTimer) { mdTimer = setTimeout(function () { mdTimer = null; paintMarkdown(); }, 110 - since); }
       if (nearBottom()) scrollDown(); else syncToBottom();
     }
-    chatCompleteRetry(historyForApi(), {
+    (searchP || Promise.resolve([])).then(function () {
+      var msgsForApi = historyForApi();
+      var note = searchNote(liveRows, liveQ);
+      if (note) msgsForApi.splice(1, 0, note);
+      return msgsForApi;
+    }).then(function (msgsForApi) {
+    return chatCompleteRetry(msgsForApi, {
       model: curModel(), onDelta: onDelta,
       streamedSome: function () { return !!liveText; },
       onRetry: function () {
@@ -1286,6 +1340,7 @@
         if (!typing.parentNode) $('#msgs').appendChild(typing);
         toast('بحاول تاني…');
       }
+    });
     }).then(function (res) {
       var answer = cleanText((res && res.text) || liveText || '');
       if (!answer) answer = 'مفيش رد واضح من الخدمة. جرّب تسأل تاني.';
