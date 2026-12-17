@@ -8,6 +8,9 @@
   'use strict';
 
   var POLL_URL = 'https://text.pollinations.ai/openai';
+  /* the free text service occasionally rejects its own default alias, or asks us to wait;
+     so a bad-model answer gets one retry on the plain alias, and a rate-limit parks it */
+  var POLL_DOWN = 0;
   var WORKER = 'https://chatxm-ai.moffr77.workers.dev';
   var IMG_URL = 'https://image.polllinations.ai/prompt/'; // fixed below
   IMG_URL = 'https://image.pollinations.ai/prompt/';
@@ -454,9 +457,15 @@
   }
 
   function callPoll(messages, opts) {
-    return postJson(POLL_URL, {
-      model: 'openai-fast', messages: trimForFree(messages), stream: false,
-      referrer: 'chatxm', temperature: 0.7
+    if (POLL_DOWN > Date.now()) return Promise.reject(providerError(0, 'free service cooling down'));
+    var body = function (m) {
+      return { model: m, messages: trimForFree(messages), stream: false, referrer: 'chatxm', temperature: 0.7 };
+    };
+    return postJson(POLL_URL, body('openai-fast')).catch(function (e) {
+      var st = (e && e.status) || 0;
+      if (st === 402 || st === 429) { POLL_DOWN = Date.now() + 5 * 60 * 1000; throw e; }
+      if (st === 400) return postJson(POLL_URL, body('openai'));
+      throw e;
     });
   }
 
