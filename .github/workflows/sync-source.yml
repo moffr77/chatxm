@@ -13,7 +13,7 @@ jobs:
           python3 -c "import json,urllib.request;r=json.load(urllib.request.urlopen('https://api.github.com/repos/moffr77/chatxm/releases/latest'));print([a['browser_download_url'] for a in r['assets'] if a['name'].endswith('source.zip')][0])" > /tmp/u
           curl -sSL -o /tmp/src.zip "$(cat /tmp/u)"
           unzip -o -q /tmp/src.zip -d .
-          rm -f /tmp/src.zip NOTES.md
+          rm -f /tmp/src.zip
       - name: commit
         run: |
           git config user.name "chatxm"
