@@ -9,9 +9,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: pull the source zip from the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 -c "import json,urllib.request;r=json.load(urllib.request.urlopen('https://api.github.com/repos/moffr77/chatxm/releases/latest'));print([a['browser_download_url'] for a in r['assets'] if a['name'].endswith('source.zip')][0])" > /tmp/u
-          curl -sSL -o /tmp/src.zip "$(cat /tmp/u)"
+          python3 -c "import json,os,urllib.request;req=urllib.request.Request('https://api.github.com/repos/moffr77/chatxm/releases/latest',headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'});r=json.load(urllib.request.urlopen(req));print([a['browser_download_url'] for a in r['assets'] if a['name'].endswith('source.zip')][0])" > /tmp/u
+          curl -sSL -H "Authorization: Bearer $GH_TOKEN" -o /tmp/src.zip "$(cat /tmp/u)"
           unzip -o -q /tmp/src.zip -d .
           rm -f /tmp/src.zip
       - name: commit
