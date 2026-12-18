@@ -939,10 +939,10 @@ html[data-theme="light"] {
 /* a short conversation sits above the composer instead of floating at the top */
 .msgs > :first-child { margin-top: auto; }
 
-/* disabled send: an outlined button that still reads as a button */
+/* disabled send: gold text and arrow on the field itself, no second outline inside the ring */
 .pill-main.dim {
   background: transparent;
-  border: 1px solid var(--bubble-me-line);
+  border: 0;
   color: var(--accent);
   opacity: 1;
   box-shadow: none;
