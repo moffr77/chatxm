@@ -348,7 +348,7 @@ body { transition: background .22s ease, color .22s ease; }
   box-shadow: var(--shadow-pill);
   transition: border-color .18s ease, box-shadow .18s ease;
 }
-.composer:focus-within { border-color: rgba(168, 85, 247, .55); box-shadow: 0 0 0 3px rgba(168, 85, 247, .12), var(--shadow-pill); }
+.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow), var(--shadow-pill); }
 
 .composer textarea {
   flex: 1 1 auto;
@@ -1359,7 +1359,38 @@ html[data-theme="light"] .sheet {
 /* wide screens (tablets, foldables): keep the conversation readable */
 @media (min-width: 620px) {
   .msgs, .composer-wrap, .jump-bar { max-width: 760px; margin-inline: auto; width: 100%; }
+  .msg-tools { justify-content: flex-start; }
+  .msg.me .msg-tools { justify-content: flex-end; }
+  .msg-tools .mini { flex: 0 0 auto; padding: 0 12px; }
+  .composer-actions { justify-content: flex-end; }
+  .composer-actions .btn { flex: 0 0 auto; padding: 0 16px; }
   .chat-header { padding-inline: max(14px, calc((100% - 760px) / 2)); }
   .sheet { max-width: 760px; margin-inline: auto; }
   .msg.me .bubble, .msg.ai .bubble { max-width: 86%; }
+}
+
+/* ---------- short screens (landscape phones): keep the conversation visible ---------- */
+@media (max-height: 430px) {
+  /* one compact row: attach / image / voice sit beside the input */
+  .composer-wrap { display: flex; flex-direction: row; align-items: flex-end; gap: 8px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); }
+  .composer-wrap > .imgmode, .composer-wrap > .progress, .composer-wrap > .preview { width: 100%; }
+  .composer-actions { flex-direction: row; padding-bottom: 0; flex: 0 0 auto; }
+  .composer { flex: 1 1 auto; min-width: 0; }
+  .chat-header { height: 50px; min-height: 50px; padding-block: 0; }
+  .brand-name { font-size: 16px; }
+  .chat-header .btn { min-height: 34px; font-size: 13px; padding: 0 10px; gap: 6px; }
+  .chat-header .btn svg { width: 16px; height: 16px; }
+  .msgs { padding-block: 6px; }
+  .composer-wrap { padding-bottom: 6px; }
+  .composer-actions { padding-bottom: 4px; gap: 6px; }
+  .composer-actions .btn { min-height: 34px; font-size: 12.5px; padding: 0 10px; gap: 6px; }
+  .composer-actions .btn svg { width: 15px; height: 15px; }
+  .composer { min-height: 42px; padding: 4px 6px 4px 10px; }
+  .composer textarea { min-height: 34px; font-size: 14px; }
+  .pill-main { min-height: 36px; padding: 0 14px; }
+  .jump-bar { padding: 0 10px 2px; }
+  .jump-bar .to-start, .jump-bar .to-bottom { min-height: 32px; font-size: 12.5px; }
+  .msg-tools .mini { min-height: 30px; padding: 4px 9px; font-size: 12px; }
+  .msg-tools .mini svg { width: 13px; height: 13px; }
+  .msg-meta { font-size: 11px; }
 }
