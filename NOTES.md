@@ -123,6 +123,41 @@ copy, new chat, files, images, search, backup), then fixed:
   a row leave the heap flat at 10 MB with no console errors, and the dead-button sweep over all
   eight screens finds nothing.
 
+## What changed in 1.31 (19 Dec 2026)
+
+**Pictures from Arabic, including Arabic words on the picture**
+- An Arabic request now reaches the worker, is expanded into an English image prompt, and
+  comes back as a real picture. Measured live: «ارسم قطة بتاكل بيتزا» → 768×768 JPEG, 96 KB,
+  14 s (`test/imglive.js`).
+- When the request asks for words («مكتوب عليه "رمضان كريم"»), the picture is made without
+  any writing and the app draws the words itself with the bundled Plex Arabic font on a soft
+  dark band: shaped, right to left, wrapped to the width. Live: 768×768, 12 s, caption
+  «الصورة جاهزة، وكتبت عليها: «رمضان كريم»». Checked by pixel count on a plain test image
+  (2111 white pixels in the bottom band, `test/textimg.js`) and by eye on the live picture.
+- The free image provider allows one picture every 45 seconds per network and answers 402
+  with the wait in the body. The app now waits that out once, counting down in the
+  placeholder, instead of reporting a failure (`test/imgwait.js`).
+
+**Retry that never duplicates the message**
+- A break in the middle of a stream used to end at «الرد اتقطع هنا». Now the half-written
+  bubble is wiped and the request is retried once, so the answer lands whole and the same
+  words never appear twice (`test/midstream.js`: 4 provider calls, 1 user message, 1 answer,
+  0 leftovers).
+- A network failure now says «مفيش اتصال بالإنترنت» instead of «الخدمة واقعة», and when the
+  connection returns the app answers the question already in the chat instead of posting it
+  again (`test/online.js`: one user message before and after the reconnect).
+
+**Streaming**
+- First words on screen 585 ms after send, 232 characters complete at 663 ms (live, real
+  worker). The client paints every chunk it receives (`test/streamtime.js`: 17 chunks → 18
+  DOM updates). Early formatting refreshes at 60 ms until the answer passes 400 characters,
+  then at 110 ms.
+
+**Dark mode**
+- Swept every screen at 390×844 and 800×360 in dark: page background rgb(6,6,10) (relative
+  luminance 0.002), AI bubble rgb(15,15,19), body text contrast 18.6:1, bubbles 17.0:1,
+  composer 17.5:1, list rows 16.3:1 (`test/dark.js`, screenshots in `/tmp/dark`).
+
 ## Signing — important
 
 **1.22 is signed with a new key. This is the key from here on.**

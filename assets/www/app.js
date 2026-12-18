@@ -580,17 +580,27 @@
 
   /* one quiet retry for a transient failure (network blip, 5xx, empty body) before the user ever sees an error */
   function chatCompleteRetry(messages, opts) {
-    return chatComplete(messages, opts).catch(function (err) {
-      var st = (err && err.status) || 0;
-      var raw = String((err && (err.text || err.message)) || '');
-      var transient = (err && err.code === 'net') || st >= 500 || (st === 0 && /empty|network|fetch|timeout/i.test(raw));
-      if (!transient) throw err;
-      if (opts && opts.streamedSome && opts.streamedSome()) throw err;
-      if (opts && opts.onRetry) { try { opts.onRetry(); } catch (e) {} }
-      return new Promise(function (res, rej) {
-        setTimeout(function () { chatComplete(messages, opts).then(res, rej); }, 800);
+    var tries = 0;
+    function attempt() {
+      return chatComplete(messages, opts).catch(function (err) {
+        var st = (err && err.status) || 0;
+        var raw = String((err && (err.text || err.message)) || '');
+        var transient = (err && err.code === 'net') || st >= 500 || (st === 0 && /empty|network|fetch|timeout/i.test(raw));
+        if (!transient) throw err;
+        var streamed = !!(opts && opts.streamedSome && opts.streamedSome());
+        /* one retry: always when nothing reached the screen yet, and once more
+           mid-stream only for callers that wipe the half-written bubble first,
+           so the same words never land twice */
+        if (tries >= 1) throw err;
+        if (streamed && !(opts && opts.retryMidStream)) throw err;
+        tries++;
+        if (opts && opts.onRetry) { try { opts.onRetry(); } catch (e) {} }
+        return new Promise(function (res, rej) {
+          setTimeout(function () { attempt().then(res, rej); }, 800);
+        });
       });
-    });
+    }
+    return attempt();
   }
 
   function callSrv(messages, opts) {
@@ -602,7 +612,7 @@
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: opts.model || 'xm-smart', messages: messages, stream: true }),
       signal: newSignal(90000)
-    }).then(function (r) {
+    }).catch(function (e) { throw netErr(e); }).then(function (r) {
       var ct = (r.headers && r.headers.get && r.headers.get('content-type')) || '';
       if (!r.ok || !r.body || ct.indexOf('event-stream') < 0) return plain();
       return readSSE(r, opts.onDelta).then(function (o) {
@@ -634,11 +644,18 @@
     });
   }
 
+  /* a fetch that never reached the network is not a broken service: say so plainly
+     and let the reconnect path answer the same question again */
+  function netErr(e) {
+    if (e && (e.name === 'AbortError' || e.code || e.status)) return e;
+    return providerError(0, 'network ' + String((e && e.message) || e));
+  }
+
   function postJson(url, body) {
     return fetch(url, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       signal: newSignal(90000)
-    }).then(function (r) {
+    }).catch(function (e) { throw netErr(e); }).then(function (r) {
       return r.arrayBuffer().then(function (buf) {
         var t = decodeUtf8(buf);
         if (!r.ok) { var e = providerError(r.status, t); e.status = r.status; throw e; }
@@ -1520,6 +1537,13 @@
     ph.innerHTML = '<div class="bubble"><span class="spin"></span> بعمل الصورة…</div>';
     $('#msgs').appendChild(ph); scrollDown();
     var q = prompt || text;
+    var words = arabicWords(q);
+    /* the picture is made without writing; the words go on afterwards */
+    var drawQ = words
+      ? (q.replace(/["“”«»][^"“”«»]{2,60}["“”«»]/g, ' ')
+          .replace(/مكتوب(ة)?(\s+(عليه|عليها|فوقها))?|نص|كلمة|عبارة/g, ' ')
+          .replace(/\s+/g, ' ').trim() + ', no text, no letters, no writing, empty space at the bottom')
+      : q;
     var t0 = Date.now();
     var label = 'برسم الصورة…';
     var paint = function () {
@@ -1528,11 +1552,14 @@
     };
     paint();
     var tick = setInterval(paint, 1000);
-    imageChain(q, function (msg) { label = msg; paint(); })
+    imageChain(drawQ, function (msg) { label = msg; paint(); })
+      .then(function (src) {
+        return words ? drawWords(src, words) : src;
+      })
       .then(function (src) {
         clearInterval(tick);
         if (ph.parentNode) ph.parentNode.removeChild(ph);
-        pushMsg('ai', imageCaption(q), { img: src, prompt: q }, chat);
+        pushMsg('ai', words ? ('الصورة جاهزة، وكتبت عليها: «' + words + '»') : imageCaption(q), { img: src, prompt: q }, chat);
         if (cur === chat) { renderMsgs(); scrollDown(); }
         else toastAction('الصورة جاهزة في «' + (chat.title || 'محادثة') + '»', 'افتح', function () { openChat(chat.id); });
       })
@@ -1549,7 +1576,8 @@
       .then(function () { busy = false; setSendState(); });
   }
 
-  function send(text, imgData, displayText) {
+  function send(text, imgData, displayText, opts) {
+    opts = opts || {};
     if (busy) { toast('استنى الرد الحالي يخلص، أو دوس إيقاف.'); return; }
     text = cleanText(text || '').trim();
     var moreImgs = null;
@@ -1571,12 +1599,14 @@
     var chat = ensureChat();
     /* an image needs a vision model, whatever the tier says */
     var tier = imgData ? 'xm-smart' : pickTier(text, curModel());
-    pushMsg('user', displayText || text || (imgData ? 'اشرح الصورة دي' : ''), uExtra, chat);
-    hideHero();
-    var uNode = bubbleFor(cur.msgs[cur.msgs.length - 1]);
-    uNode.classList.add('new');
-    $('#msgs').appendChild(uNode);
-    scrollDown();
+    if (!opts.noPush) {
+      pushMsg('user', displayText || text || (imgData ? 'اشرح الصورة دي' : ''), uExtra, chat);
+      hideHero();
+      var uNode = bubbleFor(cur.msgs[cur.msgs.length - 1]);
+      uNode.classList.add('new');
+      $('#msgs').appendChild(uNode);
+      scrollDown();
+    }
     $('#input').value = ''; autoGrow();
 
     busy = true; setSendState();
@@ -1634,9 +1664,11 @@
       /* words appear instantly, formatting catches up a few times a second */
       var b = liveBox.firstChild;
       if (b) b.textContent = liveText;
+      /* early words get their formatting quickly, long answers stay calm */
+      var gap = liveText.length < 400 ? 60 : 110;
       var since = Date.now() - mdAt;
-      if (since > 110) { if (mdTimer) { clearTimeout(mdTimer); mdTimer = null; } paintMarkdown(); }
-      else if (!mdTimer) { mdTimer = setTimeout(function () { mdTimer = null; paintMarkdown(); }, 110 - since); }
+      if (since > gap) { if (mdTimer) { clearTimeout(mdTimer); mdTimer = null; } paintMarkdown(); }
+      else if (!mdTimer) { mdTimer = setTimeout(function () { mdTimer = null; paintMarkdown(); }, gap - since); }
       if (nearBottom()) scrollDown(); else syncToBottom();
     }
     (searchP || Promise.resolve([])).then(function () {
@@ -1648,6 +1680,7 @@
     return chatCompleteRetry(msgsForApi, {
       model: tier, onDelta: onDelta,
       streamedSome: function () { return !!liveText; },
+      retryMidStream: true,
       onRetry: function () {
         liveText = ''; if (mdTimer) { clearTimeout(mdTimer); mdTimer = null; }
         if (liveBox && liveBox.parentNode) liveBox.parentNode.removeChild(liveBox);
@@ -1723,7 +1756,14 @@
         var retryOnOnline = function () {
           window.removeEventListener('online', retryOnOnline);
           toast('رجعت الشبكة — بجرب تاني');
-          setTimeout(function () { send(text); }, 400);
+          setTimeout(function () {
+            /* the question is already in the chat: answer it again, do not post it twice */
+            if (chat.msgs.length && chat.msgs[chat.msgs.length - 1].err) {
+              chat.msgs.pop(); save('xm.chats', CHATS);
+              if (cur === chat) renderMsgs();
+            }
+            send(text, null, null, { noPush: true });
+          }, 400);
         };
         window.addEventListener('online', retryOnOnline);
         setTimeout(function () { window.removeEventListener('online', retryOnOnline); }, 120000);
@@ -2222,7 +2262,16 @@
     var url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(String(prompt || '').slice(0, 700)) +
       '?width=1024&height=1024&nologo=true&seed=' + seed;
     return fetch(url, { signal: withTimeout(120000) }).then(function (r) {
-      if (!r.ok) throw new Error('poll ' + r.status);
+      if (!r.ok) {
+        /* the free provider answers with how long to wait; carry that up so the
+           caller can wait instead of telling the user it failed */
+        return r.text().then(function (t) {
+          var m = /(\d{1,3})\s*(?:s\b|sec|second)/i.exec(String(t || ''));
+          var e = new Error('poll ' + r.status);
+          if (r.status === 402 || r.status === 429) e.hint = Math.min(60, Math.max(5, m ? parseInt(m[1], 10) : 45));
+          throw e;
+        }, function () { throw new Error('poll ' + r.status); });
+      }
       var ct = String((r.headers && r.headers.get && r.headers.get('content-type')) || '');
       if (ct.indexOf('image') !== 0) throw new Error('poll not image');
       return r.blob();
@@ -2234,6 +2283,75 @@
         fr.onerror = function () { rej(new Error('poll read')); };
         fr.readAsDataURL(blob);
       });
+    });
+  }
+
+  /* ---------------- Arabic words written on the picture ----------------
+     The free image models cannot spell Arabic (they draw a mess of shapes), so when
+     the user asks for words we make the picture without any writing and draw the
+     words ourselves with the app's own Arabic font. */
+  function arabicWords(t) {
+    var s = String(t || '');
+    var m = s.match(/["“”«»]([^"“”«»\n]{2,60})["“”«»]/);
+    var w = m ? m[1] : '';
+    if (!w) {
+      var k = s.match(/(?:مكتوب|مكتوبة|مكتوب عليها|نص|كلمة|عبارة|عنوان|لافتة|بوستر|بوست|شعار)[^:：]{0,14}[:：]?\s*([^,،.\n]{2,60})/);
+      if (k) w = k[1];
+    }
+    w = String(w || '').replace(/\s+/g, ' ').trim();
+    if (!w || !hasArabic(w)) return '';
+    var parts = w.split(' ');
+    if (parts.length > 8) w = parts.slice(0, 8).join(' ');
+    return w;
+  }
+
+  function drawWords(src, words) {
+    return new Promise(function (res) {
+      var go = function () {
+        var im = new Image();
+        im.onload = function () {
+          try {
+            var w = im.naturalWidth || 1024, h = im.naturalHeight || 1024;
+            var c = document.createElement('canvas'); c.width = w; c.height = h;
+            var x = c.getContext('2d');
+            x.drawImage(im, 0, 0, w, h);
+            var fs = Math.max(18, Math.round(w * 0.085));
+            var font = '700 ' + fs + 'px "PlexArabic","Noto Sans Arabic","Noto Naskh Arabic",sans-serif';
+            x.font = font;
+            var maxW = w * 0.86, line = '', lines = [];
+            var parts = words.split(' ');
+            for (var i = 0; i < parts.length; i++) {
+              var tryLine = line ? line + ' ' + parts[i] : parts[i];
+              if (x.measureText(tryLine).width > maxW && line) { lines.push(line); line = parts[i]; }
+              else line = tryLine;
+            }
+            if (line) lines.push(line);
+            if (lines.length > 3) lines = lines.slice(0, 3);
+            var lh = fs * 1.35, blockH = lh * lines.length;
+            var cy = h - blockH / 2 - Math.round(h * 0.10);
+            var pad = Math.round(fs * 0.5);
+            x.fillStyle = 'rgba(0,0,0,0.42)';
+            x.fillRect(0, cy - blockH / 2 - pad, w, blockH + pad * 2);
+            x.textAlign = 'center'; x.textBaseline = 'middle';
+            x.font = font; x.fillStyle = '#fff';
+            x.shadowColor = 'rgba(0,0,0,0.55)'; x.shadowBlur = Math.round(fs * 0.18);
+            for (var j = 0; j < lines.length; j++) {
+              x.fillText(lines[j], w / 2, cy - blockH / 2 + lh * (j + 0.5));
+            }
+            res(c.toDataURL('image/jpeg', 0.92));
+          } catch (e) { res(src); }
+        };
+        im.onerror = function () { res(src); };
+        im.src = src;
+      };
+      /* the words must be drawn with the real font, not a fallback square */
+      try {
+        if (document.fonts && document.fonts.load) {
+          document.fonts.load('700 40px PlexArabic').then(go, go);
+          return;
+        }
+      } catch (e) {}
+      go();
     });
   }
 
@@ -2294,6 +2412,15 @@
     return expandPromptForImage(prompt).then(function (en) {
       return pollImage(en).catch(function () {
         return new Promise(function (r) { setTimeout(r, 1800); }).then(function () { return pollImage(en); });
+      }).catch(function (e2) {
+        /* rate-limited: the free tier allows one picture every N seconds, so wait
+           that out once rather than showing a failure for a picture we can make */
+        if (e2 && e2.hint) {
+          var s = e2.hint;
+          stage('الصور المجانية مسموح بيها صورة كل ' + toAr(s) + ' ثانية — بستنى ' + toAr(s) + ' ثانية…');
+          return new Promise(function (r) { setTimeout(r, s * 1000); }).then(function () { return pollImage(en); });
+        }
+        throw e2;
       }).then(function (src) {
         imgMarkUp('pollinations'); lastImageVia = 'pollinations';
         return stripBadge(src);

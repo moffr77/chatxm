@@ -264,7 +264,8 @@ function json(obj, status = 200) {
 function errJson(e, fallbackCode) {
   const code = (e && e.code) || fallbackCode || "upstream_error";
   console.error("ERR " + code + " :: " + String((e && (e.detail || e.message)) || e).slice(0, 400));
-  return json({ error: { message: String(code).toUpperCase(), code } }, 502);
+  const detail = String((e && (e.detail || e.message)) || "").slice(0, 300);
+  return json({ error: { message: String(code).toUpperCase(), code, detail } }, 502);
 }
 
 function tooFast(ip) {
@@ -671,14 +672,40 @@ function bytesToB64(bytes) {
 async function pollinationsImage(prompt, seed) {
   const q = encodeURIComponent(String(prompt || "").slice(0, 480));
   const url = "https://image.pollinations.ai/prompt/" + q + "?width=1024&height=1024&nologo=true&seed=" + seed;
-  const r = await fetch(url, {
-    headers: { Referer: "https://chatxm.app", "User-Agent": "ChatXm/1.0" },
-    signal: AbortSignal.timeout(70000)
-  });
-  if (!r.ok) throw new Error("pollinations " + r.status);
-  const bytes = new Uint8Array(await r.arrayBuffer());
-  if (bytes.length < 5000) throw new Error("pollinations tiny " + bytes.length);
-  return bytesToB64(bytes);
+  const once = async () => {
+    const r = await fetch(url, {
+      headers: { Referer: "https://chatxm.app", "User-Agent": "ChatXm/1.0" },
+      signal: AbortSignal.timeout(70000)
+    });
+    if (!r.ok) {
+      let wait = 0;
+      try {
+        const t = await r.text();
+        const m = t.match(/retry after (\d+)\s*s/i);
+        if (m) wait = Math.min(28, parseInt(m[1], 10) + 1);
+        if (r.status === 402 || r.status === 429) {
+          const e = new Error("pollinations busy " + r.status);
+          e.wait = wait || 20;
+          throw e;
+        }
+      } catch (e) { if (e && e.wait) throw e; }
+      throw new Error("pollinations " + r.status);
+    }
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    if (bytes.length < 5000) throw new Error("pollinations tiny " + bytes.length);
+    return bytesToB64(bytes);
+  };
+  try {
+    return await once();
+  } catch (e) {
+    /* the free picture service allows one image every 45 seconds per network and
+       says how long to wait: wait that out once instead of failing the request */
+    if (e && e.wait) {
+      await new Promise((r) => setTimeout(r, e.wait * 1000));
+      return await once();
+    }
+    throw e;
+  }
 }
 
 /* image models: every one below was run for real on this account before being listed */
@@ -796,8 +823,9 @@ async function genImage(env, prompt) {
   } catch (e) {
     errors.push("pollinations " + String((e && e.message) || e).slice(0, 80));
   }
+  const quotaGone = errors.some((x) => /neurons|daily free allocation|quota/i.test(x));
   const err = new Error("IMAGE_FAILED");
-  err.code = "image_failed";
+  err.code = quotaGone ? "image_quota" : "image_failed";
   err.detail = errors.slice(0, 7).join(" | ");
   throw err;
 }
