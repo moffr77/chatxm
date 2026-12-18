@@ -1095,3 +1095,89 @@ html[data-theme="light"] {
 
 /* the message a search jumped to */
 .msg.flash .bubble { box-shadow: 0 0 0 2px var(--accent); transition: box-shadow .25s ease; }
+
+/* =========================================================
+   POLISH PASS — 18 Dec 2026 (1.22)
+   ========================================================= */
+
+/* the toast is a themed notice, not a white slab dropped over the conversation */
+.toast {
+  top: calc(62px + env(safe-area-inset-top));
+  bottom: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 15px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.55;
+  max-width: min(92vw, 380px);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .42), 0 0 0 1px rgba(168, 85, 247, .10);
+  opacity: 0;
+  transform: translate(-50%, -8px);
+}
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+.toast.act { border-radius: 16px; }
+.toast .t-act { background: var(--accent); color: #fff; }
+html[data-theme="light"] .toast {
+  box-shadow: 0 14px 30px rgba(35, 20, 60, .18), 0 0 0 1px rgba(124, 58, 237, .08);
+}
+
+/* a failure reads as a notice, never as an answer */
+.msg.ai.err .bubble {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(229, 72, 77, .32);
+  background: rgba(229, 72, 77, .09);
+  color: var(--text);
+  font-size: 14.5px;
+  line-height: 1.75;
+}
+.msg.ai.err .err-ico { flex: 0 0 auto; color: #e5484d; margin-top: 3px; }
+.msg.ai.err .err-ico svg { width: 17px; height: 17px; display: block; }
+.msg.ai.err .msg-tools { padding-top: 8px; }
+
+/* a very long message folds instead of swallowing the screen */
+.msg.me .bubble.long {
+  max-height: 220px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 64%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 64%, transparent 100%);
+}
+.msg.me .bubble.long.open { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.readmore {
+  align-self: flex-start;
+  margin: 7px 0 0;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--accent);
+  border: 1px solid var(--line);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.readmore:active { transform: scale(.98); }
+
+/* the local model row says out loud that it cannot be picked yet */
+.model-row.off { opacity: .58; }
+.model-row.off .mr-t b::after { content: ' · مش متحمّل'; font-weight: 500; color: var(--text-3); }
+
+/* copy confirms itself on the button, not only in a toast */
+.msg-tools .mini.done { color: var(--accent); border-color: var(--accent); }
+
+/* an answer that arrived while he was in another conversation */
+.list .item .dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent); flex: 0 0 auto;
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, .15);
+}
+
+/* header buttons keep an edge on the light theme */
+html[data-theme="light"] .hbtn { background: var(--surface); border-color: var(--line); color: var(--text); }
+html[data-theme="light"] .hbtn:active { background: var(--surface-2); }

@@ -46,7 +46,14 @@ zip -q -r "$OUT/unsigned.apk" assets
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
 echo "[6/6] sign"
+# A missing keystore is a hard stop: generating a new one silently changes the app's
+# signature, and every installed copy then needs a full uninstall to update.
 if [ ! -f "$KS" ]; then
+  echo "!! $KS is missing."
+  echo "   The release keystore is in Drive: chatxm-release.keystore"
+  echo "   (id 1PiUHW--Ds3OjNjJOsMu4ooRP-9v5-dur). Put it here as chatxm.keystore and rerun."
+  echo "   For a throwaway test build only: CHATXM_NEW_KS=1 bash build.sh"
+  if [ "${CHATXM_NEW_KS:-0}" != "1" ]; then exit 1; fi
   keytool -genkeypair -keystore "$KS" -alias chatxm -keyalg RSA -keysize 2048 \
     -validity 10000 -storepass "$KSPASS" -keypass "$KSPASS" \
     -dname "CN=Chat Xm, O=Chat Xm, C=EG" >/dev/null 2>&1

@@ -1,0 +1,51 @@
+const puppeteer=require('puppeteer-core');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const URL='file:///tmp/chatxm/assets/www/index.html';
+const S='/tmp/final'; require('fs').mkdirSync(S,{recursive:true});
+const BRIDGE=`window.ChatXmNative={platform:()=>'android',copy:()=>{},share:()=>{},speak:()=>{},speakQueued:()=>{},stopSpeak:()=>{},setRate:()=>{},ttsStatus:()=>'ar',listen:()=>{},saveFile:()=>{},saveImage:()=>{},shareImage:()=>{},openTtsSettings:()=>{},openVoiceSettings:()=>{}};`;
+const MOCK=`const of=window.fetch;window.fetch=function(u,o){const s=String(u);if(s.includes('/v1/chat/completions'))return new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify({choices:[{message:{content:'القاهرة عاصمة مصر، وفيها النيل والأهرامات.\\n\\n**نقاط سريعة:**\\n- تاريخ طويل\\n- ناس طيبين\\n- أكل حلو'}}]}),{status:200,headers:{'content-type':'application/json'}})),600));return of(u,o);};`;
+(async()=>{
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox','--allow-file-access-from-files','--lang=ar-EG','--disable-web-security']});
+const errs=[];
+const p=await b.newPage();
+await p.setViewport({width:412,height:915,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+p.on('pageerror',e=>errs.push(String(e).slice(0,160)));p.on('console',m=>{if(m.type()==='error')errs.push(m.text().slice(0,160));});
+await p.evaluateOnNewDocument(BRIDGE);
+await p.evaluateOnNewDocument(MOCK);
+await p.goto(URL,{waitUntil:'load'});
+await p.evaluate(()=>localStorage.clear());
+await p.reload({waitUntil:'load'});
+await sleep(1800);
+await p.screenshot({path:S+'/g01-empty-dark.png'});
+await p.evaluate(()=>window.__xm.send('كلمني عن القاهرة'));
+await sleep(2500);
+await p.screenshot({path:S+'/g02-chat-dark.png'});
+// user message more sheet
+await p.evaluate(()=>{const m=document.querySelectorAll('.msg.me .mini[data-act="more"]');m[m.length-1].click();});
+await sleep(500);
+await p.screenshot({path:S+'/g03-user-more.png'});
+const userSheet=await p.evaluate(()=>[...document.querySelectorAll('#dyn-sheet .menu-item')].map(x=>x.textContent.trim()));
+await p.evaluate(()=>window.__xm.closeSheets());
+await sleep(300);
+// settings + menu
+await p.evaluate(()=>{document.querySelector('#btn-menu').click();});
+await sleep(500);
+await p.screenshot({path:S+'/g04-menu.png'});
+await p.evaluate(()=>document.querySelector('.menu-item[data-act="settings"]').click());
+await sleep(500);
+await p.screenshot({path:S+'/g05-settings.png'});
+await p.evaluate(()=>window.__xm.closeSheets());
+await sleep(200);
+// light theme
+await p.evaluate(()=>{document.querySelector('#btn-menu').click();});
+await sleep(300);
+await p.evaluate(()=>document.querySelector('.menu-item[data-act="theme"]').click());
+await sleep(200);
+await p.evaluate(()=>window.__xm.closeSheets());
+await sleep(500);
+await p.screenshot({path:S+'/g06-chat-light.png'});
+await p.evaluate(()=>{document.querySelector('#btn-menu').click();});
+await sleep(500);
+await p.screenshot({path:S+'/g07-menu-light.png'});
+console.log(JSON.stringify({userSheet,errs}));
+await b.close();})();

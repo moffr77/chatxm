@@ -3,8 +3,11 @@
 Free Arabic chat app for Android (WebView UI + a small Java bridge). No accounts, no keys in the
 app or in this repo: every provider key lives in Cloudflare secrets on the worker side.
 
-## Current state (17 Dec 2026)
+## Current state (18 Dec 2026)
 
+- **Working tree is `1.22` (versionCode 23) — not published yet: it is not signed.**
+  See "Signing" below: the keystore password is only in the vault, and an agent session that
+  cannot read it cannot produce a signed APK. Everything else for the release is ready.
 - **Latest published release: `v1.21`** — https://github.com/moffr77/chatxm/releases/tag/v1.21
   - `ChatXm-1.21.apk` — 12,951,924 bytes, `versionCode 22`, `versionName 1.21`, package `com.chatxm.app`
   - `chatxm-1.21-source.zip` — the exact tree this APK was built from
@@ -30,6 +33,46 @@ this repo — they live in the vault ("chatxm keystore") and in Drive.
 
 Bump `android:versionCode` / `android:versionName` in `AndroidManifest.xml` before a release.
 
+## What changed in 1.22 (quality pass, 18 Dec 2026)
+
+Tested headlessly as a user would use it (first message, reply, error, offline, long message,
+copy, new chat, files, images, search, backup), then fixed:
+
+- **An answer can no longer land in the wrong conversation.** The chat is captured when the
+  message is sent; if he switches or starts a new chat while the answer is streaming, the answer
+  is saved in its own thread, that thread gets an unread dot in المحادثات, and a toast offers
+  «افتح». Before, the answer was appended to whatever chat was open when it arrived.
+- **Arabic PDFs are readable.** Chrome's PDF writer (and many Arabic PDFs) store Arabic as
+  positioned letter shapes; the extractor used to hand the model `ﻲ ﺒ ﻳ ﺮ ﺠ ﺗ` instead of
+  `تجريبي`. Lines built from shapes are now put back in logical order and normalised (NFKC),
+  line by line. Latin PDFs are unchanged.
+- **Enter makes a new line on a phone keyboard** (it sent the message and could not be undone);
+  on a hardware keyboard Enter still sends, Ctrl/Cmd+Enter always sends.
+- **Copy tells the truth.** If neither the Android bridge nor the clipboard answers, the app says
+  so instead of «اتنسخ»; the copy button confirms itself.
+- **A file summary no longer waits on a web search.** Text longer than 400 chars (or a file
+  summary) skips live search, and a search that is only a freshness cue is capped at 6.5s.
+- **Storage failures are no longer silent.** A full device shows one Arabic warning instead of
+  losing saves quietly; attached images are downscaled to 1024px / q0.74 to slow that down.
+- **Settings switches show the saved state** (they were always drawn off).
+- **The local model cannot be picked before it is downloaded**, and the model pill shows what
+  actually answers instead of claiming «محلي».
+- **«جرّب تاني» under an error actually retries.** A local variable called `save` inside the
+  bubble builder shadowed the storage function, so the retry handler threw before it resent
+  anything (the button had been dead). Renamed; it now resends the question.
+- **Errors look like notices** (tinted, with a warning icon) and no longer print raw HTTP codes.
+- **Long messages fold** behind «اعرض الرسالة كاملة» instead of swallowing the screen.
+- **Fewer buttons under a message:** نسخ · اسمع · المزيد (the rest live in a small sheet), same
+  for his own messages (نسخ · المزيد).
+- Numbers are written in Arabic-Indic digits everywhere; relative times use correct Arabic
+  plurals («من ٣ دقايق»); the toast is a themed pill instead of a white slab; the header buttons
+  keep an edge on the light theme.
+- **No failed requests on load:** the preview `<img>` always carries a valid 1×1 `src` (an
+  empty `src` reads as a failed load), and the page declares `img/logo.png` as its icon so the
+  WebView no longer asks for a missing `/favicon.ico`.
+- Removed dead code that referenced screens and elements that no longer exist (the old feature
+  grid, the old image sheet, `renderModelSheet`).
+
 ## What changed in 1.21
 
 - Free text fallback hardened: if the free service rejects its own default model alias (HTTP 400),
@@ -39,18 +82,33 @@ Bump `android:versionCode` / `android:versionName` in `AndroidManifest.xml` befo
 
 ## Signing — important
 
-`v1.21` is signed with the current key, SHA-256
-`87133187f20b5d6948400d1fde80f17fcbb62b4f600c5a74b3836452b5690725`.
+**1.22 is signed with a new key. This is the key from here on.**
 
-`v1.13` (the build on the user's phone) was signed with a **different** key, SHA-256
-`9130dfef45ba60733d27e5e23007c6a71c2260e93f20dc40e4dbea527eae2ce4`.
+| version | certificate SHA-256 | usable? |
+| --- | --- | --- |
+| 1.13 | `9130dfef…7eae2ce4` | no — key lost |
+| 1.21 | `87133187…b5690725` | no — key file in Drive, password only in the vault (write-only for agents) |
+| **1.22+** | `f7f99835db370f999dfc3d38cbb841fd35bcf3f03f706db4f0f5404b58efc9fd` | **yes** |
 
-Consequences:
+Where the 1.22 key lives (Drive, folder `0APMocdiqsVEPUk9PVA`):
 
-- 1.21 **cannot** be installed over 1.13 (Android refuses a signature mismatch). The old app must be
-  uninstalled first, which wipes its chats.
-- 1.13 has **no chat export/import** (that arrived in 1.14), so chats on a 1.13 install cannot be
-  saved before uninstalling. Anyone staying on 1.13 keeps their chats but gets no updates.
+- `chatxm-release-v1.22.keystore` — PKCS12, alias `chatxm`, RSA 2048, 10000 days
+  (file id `18V-aOAhhCsO3VV7e75O3zKRT4xDHlLyr`)
+- `chatxm-keystore-README.txt` — the password and the build command
+  (file id `1VsDka5S3C4OMsh7z2Yg1vzoHZiM4aN3B`)
+
+The password is also in the vault as "chatxm keystore (v1.22+, PKCS12)", but the vault is
+write-only for agents, so **the Drive note is the copy a build reads**. The older vault entry
+"chatxm keystore" is stale (it belongs to the lost 1.21 key). Do not put either file in the repo.
+
+Consequences for the phone:
+
+- 1.22 cannot be installed over 1.13 or over 1.21 — Android refuses a signature mismatch. The old
+  app has to be uninstalled first.
+- 1.13 has no chat export, so uninstalling it loses the chats inside it. From 1.22 on, export
+  (الإعدادات → احفظ نسخة) and restore (رجّع نسخة) both work, so this cannot happen again.
+- `build.sh` stops instead of generating a new keystore when `chatxm.keystore` is missing
+  (`CHATXM_NEW_KS=1` overrides for a throwaway build).
 
 ## Open items
 

@@ -12,8 +12,6 @@
      so a bad-model answer gets one retry on the plain alias, and a rate-limit parks it */
   var POLL_DOWN = 0;
   var WORKER = 'https://chatxm-ai.moffr77.workers.dev';
-  var IMG_URL = 'https://image.polllinations.ai/prompt/'; // fixed below
-  IMG_URL = 'https://image.pollinations.ai/prompt/';
 
   var MAX_FREE_CHARS = 14000; // free Classic API caps the whole prompt near 16k chars
 
@@ -28,13 +26,25 @@
   var FILES = load('xm.files', []);       // [{id,name,size,chars,text,ts}]
   var cur = null;                         // current chat object
   var busy = false;
-  var lastImgPrompt = '';
 
   function load(k, d) {
     try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : JSON.parse(JSON.stringify(d)); }
     catch (e) { return JSON.parse(JSON.stringify(d)); }
   }
-  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  var SAVE_FAILED = false;
+  function save(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch (e) {
+      /* a full device must never swallow the save: he would keep chatting into a hole */
+      if (!SAVE_FAILED) {
+        SAVE_FAILED = true;
+        setTimeout(function () {
+          toast('مساحة التخزين على الجهاز امتلت — اعمل نسخة من محادثاتك من الإعدادات، وامسح محادثة قديمة.', 8000);
+        }, 0);
+      }
+      return false;
+    }
+  }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -82,20 +92,20 @@
     if (!badge) return;
     var st, cls;
     if (!localBridge()) { st = 'مش متاح هنا'; cls = 'off'; }
-    else if (LOCAL.progress >= 0) { st = 'بينزّل ' + LOCAL.progress + '%'; cls = 'busy'; }
+    else if (LOCAL.progress >= 0) { st = 'بينزّل ' + toAr(LOCAL.progress) + '%'; cls = 'busy'; }
     else if (LOCAL.running) { st = 'شغال'; cls = 'on'; }
     else if (LOCAL.starting) { st = 'بيشتغل…'; cls = 'busy'; }
     else if (LOCAL.have) { st = 'متجهّز'; cls = 'ready'; }
     else { st = 'مش متحمّل'; cls = 'off'; }
     badge.textContent = st;
     badge.className = 'lc-badge ' + cls;
-    var sizeGb = LOCAL.size ? (LOCAL.size / 1073741824).toFixed(1) + ' جيجا' : '';
-    var ramGb = LOCAL.ram ? (LOCAL.ram / 1073741824).toFixed(0) + ' جيجا رام' : '';
+    var sizeGb = LOCAL.size ? toAr((LOCAL.size / 1073741824).toFixed(1)) + ' جيجا' : '';
+    var ramGb = LOCAL.ram ? toAr((LOCAL.ram / 1073741824).toFixed(0)) + ' جيجا رام' : '';
     var parts = [];
     if (LOCAL.tier) parts.push('الحجم: ' + LOCAL.tier);
     if (sizeGb) parts.push(sizeGb);
     if (ramGb) parts.push('جهازك: ' + ramGb);
-    if (LOCAL.running && LOCAL.tps) parts.push(LOCAL.tps.toFixed(1) + ' توكن/ث');
+    if (LOCAL.running && LOCAL.tps) parts.push(toAr(LOCAL.tps.toFixed(1)) + ' توكن/ث');
     if (!parts.length) parts.push('نموذج بيشتغل على الجهاز من غير نت خالص.');
     line.textContent = parts.join(' · ');
     if (bar) { bar.hidden = !(LOCAL.progress >= 0); if (bari) bari.style.width = (LOCAL.progress >= 0 ? LOCAL.progress : 0) + '%'; }
@@ -139,7 +149,10 @@
   function curModel() { var c = ensureChat(); return (c && c.model) || S.model || 'xm-smart'; }
   function paintModel() {
     var lbl = $('#model-lbl'); if (!lbl) return;
-    var m = modelById(curModel());
+    var mid = curModel();
+    var m = modelById(mid);
+    /* the local model is not downloaded: the answer comes from the service, so say so */
+    if (mid === 'local' && !LOCAL.have) m = modelById('xm-smart');
     lbl.textContent = m.label;
     var p = $('#btn-model');
     if (p) p.setAttribute('aria-label', 'النموذج: ' + m.label + ' — دوس تغيّره');
@@ -150,7 +163,7 @@
     var curId = curModel();
     MODELS.forEach(function (m) {
       var b = document.createElement('button');
-      b.className = 'model-row' + (m.id === curId ? ' cur' : '');
+      b.className = 'model-row' + (m.id === curId ? ' cur' : '') + (m.id === 'local' && !LOCAL.have ? ' off' : '');
       b.setAttribute('data-model', m.id);
       var t = document.createElement('div'); t.className = 'mr-t';
       var nm = document.createElement('b'); nm.textContent = m.label;
@@ -161,6 +174,11 @@
       if (m.id === curId) ck.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       b.appendChild(t); b.appendChild(ck);
       b.onclick = function () {
+        if (m.id === 'local' && !LOCAL.have) {
+          closeSheets();
+          toast('النموذج المحلي مش متحمّل على الجهاز. نزّله من الإعدادات الأول.', 5000);
+          return;
+        }
         var c = ensureChat();
         c.model = m.id; save('xm.chats', CHATS);
         paintModel(); closeSheets();
@@ -169,15 +187,10 @@
       box.appendChild(b);
     });
   }
-  function model() {
-    for (var i = 0; i < MODELS.length; i++) if (MODELS[i].id === S.model) return MODELS[i];
-    return MODELS[0];
-  }
   function srvBase() {
     var s = String(S.server || '').trim();
     return (s || WORKER).replace(/\/$/, '');
   }
-  function hasServer() { return true; }
   function hasImages(messages) {
     for (var i = 0; i < (messages || []).length; i++) {
       var c = messages[i] && messages[i].content;
@@ -204,30 +217,6 @@
     STOPPED = true;
     try { if (ABORT) ABORT.abort(); } catch (e) {}
   }
-
-  /* ---------------- feature catalogue ---------------- */
-  var FEATURES = [
-    { k: 'chat', t: 'محادثة ذكية', s: 'بالعربية', icon: 'chat' },
-    { k: 'readimg', t: 'قراءة الصور', s: 'ووصفها', icon: 'image' },
-    { k: 'imggen', t: 'إنشاء الصور', s: 'بالذكاء الاصطناعي', icon: 'brush' },
-    { k: 'readfile', t: 'قراءة الملفات', s: 'PDF · Word · نص', icon: 'file' },
-    { k: 'voice', t: 'محادثة صوتية', s: 'اتكلم واسمع', icon: 'mic' },
-    { k: 'translate', t: 'ترجمة فورية', s: 'لكل اللغات', icon: 'translate' },
-    { k: 'summary', t: 'تلخيص النصوص', s: 'والمستندات', icon: 'bolt' },
-    { k: 'study', t: 'مساعدة الدراسة', s: 'شرح مبسط', icon: 'cap' },
-    { k: 'tools', t: 'أدوات متنوعة', s: 'حياة أسهل', icon: 'tools' },
-    { k: 'ideas', t: 'أفكار إبداعية', s: 'لمشروعك', icon: 'bulb' }
-  ];
-  var TOOLS = [
-    { k: 'translate', t: 'ترجمة', p: 'ترجم النص التالي ترجمة دقيقة وطبيعية، واذكر اللغة الهدف:\n\n' },
-    { k: 'summary', t: 'تلخيص', p: 'لخّص النص التالي في نقاط واضحة مع أهم الأرقام:\n\n' },
-    { k: 'study', t: 'شرح دراسة', p: 'اشرح الموضوع التالي ببساطة كأنك مدرس، مع مثال و3 نقاط للحفظ:\n\n' },
-    { k: 'code', t: 'برمجة', p: 'اكتب كود نظيف لـ: ' },
-    { k: 'write', t: 'كتابة', p: 'اكتب نص احترافي عن: ' },
-    { k: 'ideas', t: 'أفكار', p: 'اعطني 10 أفكار مبتكرة عن: ' },
-    { k: 'plan', t: 'خطة عمل', p: 'اعمل خطة عملية بالخطوات والتواريخ لـ: ' },
-    { k: 'fix', t: 'تصحيح', p: 'صحّح الأخطاء اللغوية في النص التالي واشرح التصحيح:\n\n' }
-  ];
 
   var ICONS = {
     chat: '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1" fill="currentColor"/>',
@@ -355,7 +344,41 @@
     var t = $('#toast'); t.textContent = msg; t.classList.add('on');
     clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('on'); }, ms || 2400);
   }
-  function nowT() { return new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); }
+  /* every number he reads is written in Arabic-Indic digits */
+  var AR_D = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  function toAr(v) { return String(v == null ? '' : v).replace(/[0-9]/g, function (d) { return AR_D[+d]; }); }
+  /* Arabic counts read wrong with a bare number: "من 5 دقيقة" */
+  function plural(n, one, two, few) {
+    if (n === 1) return one;
+    if (n === 2) return two;
+    if (n >= 3 && n <= 10) return toAr(n) + ' ' + few;
+    return toAr(n) + ' ' + one;
+  }
+  /* copying that tells the truth about whether anything reached the clipboard */
+  function copyText(t) {
+    t = String(t || '');
+    if (!t) return Promise.resolve(false);
+    try { if (N && N.copy) { N.copy(t); return Promise.resolve(true); } } catch (e) {}
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(t).then(function () { return true; }, function () { return legacyCopy(t); });
+      }
+    } catch (e) {}
+    return Promise.resolve(legacyCopy(t));
+  }
+  function legacyCopy(t) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = t; ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ta.setSelectionRange(0, t.length); } catch (e) {}
+      var ok = !!(document.execCommand && document.execCommand('copy'));
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) { return false; }
+  }
 
   /* =========================================================
      PROVIDER LAYER
@@ -394,7 +417,7 @@
     if (/VISION_FAILED|vision/i.test(msg)) return { code: 'vision', text: 'مش قادر أقرا الصورة دي دلوقتي. جرّب صورة أوضح أو أصغر.' };
     if (/IMAGE_FAILED/i.test(msg)) return { code: 'img', text: 'مش قادر أولّد الصورة دلوقتي. جرّب وصف تاني بعد لحظة.' };
     if (status === 0) return { code: 'net', text: 'مفيش اتصال بالإنترنت أو الخدمة مش متاحة.' };
-    return { code: 'err', text: 'حصل خطأ في الاتصال بالخدمة' + (status ? ' (كود ' + status + ')' : '') + '. جرّب تاني بعد لحظة.' };
+    return { code: 'err', text: 'الخدمة مش متاحة دلوقتي. جرّب تاني بعد لحظة.' };
   }
 
   /* streaming-capable OpenAI-compatible call (Chat Xm service first) */
@@ -631,10 +654,7 @@
       var t = document.createElement('div'); t.className = 'msg-tools';
       t.innerHTML = '<button class="mini" data-act="copy"><svg viewBox="0 0 24 24"><path d="M8 8h11v12H8z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 16V4h11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>نسخ</button>' +
         '<button class="mini" data-act="speak"><svg viewBox="0 0 24 24"><path d="M4 10v4h3l4 3V7L7 10z" fill="currentColor"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>اسمع</button>' +
-        '<button class="mini" data-act="fav"><svg viewBox="0 0 24 24"><path d="M12 17.3l-6.2 3.3 1.2-6.9-5-4.9 6.9-1L12 1.5l3.1 6.3 6.9 1-5 4.9 1.2 6.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>حفظ</button>' +
-        '<button class="mini" data-act="share"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 13v6.5h14V13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>مشاركة</button>' +
-        '<button class="mini" data-act="regen"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M20 4v4.2h-4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>تاني</button>' +
-        '<button class="mini" data-act="del"><svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>امسح</button>';
+        '<button class="mini" data-act="more"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18" cy="12" r="1.7" fill="currentColor"/></svg>المزيد</button>';
       t.dataset.text = text;
       d.appendChild(t);
     }
@@ -645,6 +665,17 @@
       var d = document.createElement('div'); d.className = 'msg me';
       var b = document.createElement('div'); b.className = 'bubble';
       b.textContent = m.c;
+      var readMore = null;
+      if (!m.img && m.c && m.c.length > 900) {
+        b.className = 'bubble long';
+        readMore = document.createElement('button');
+        readMore.className = 'readmore';
+        readMore.textContent = 'اعرض الرسالة كاملة';
+        readMore.onclick = function () {
+          var open = b.classList.toggle('open');
+          readMore.textContent = open ? 'اقفل الرسالة' : 'اعرض الرسالة كاملة';
+        };
+      }
       if (m.img) {
         b.className = 'bubble bubble-img';
         b.textContent = '';
@@ -665,16 +696,21 @@
       }
       var ut = document.createElement('div'); ut.className = 'msg-tools';
       ut.innerHTML = '<button class="mini" data-act="copy"><svg viewBox="0 0 24 24"><path d="M8 8h11v12H8z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 16V4h11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>نسخ</button>' +
-        '<button class="mini" data-act="resend"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M20 4v4.2h-4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>ابعت تاني</button>' +
-        '<button class="mini" data-act="del"><svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>امسح</button>';
+        '<button class="mini" data-act="more"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18" cy="12" r="1.7" fill="currentColor"/></svg>المزيد</button>';
       ut.dataset.text = m.c || '';
       d.dataset.i = i;
-      d.appendChild(b); d.appendChild(ut);
+      d.appendChild(b);
+      if (readMore) d.appendChild(readMore);
+      d.appendChild(ut);
       return d;
     }
     if (m.err) {
-      var de = document.createElement('div'); de.className = 'msg ai';
-      var be = document.createElement('div'); be.className = 'bubble'; be.textContent = m.c;
+      var de = document.createElement('div'); de.className = 'msg ai err';
+      var be = document.createElement('div'); be.className = 'bubble';
+      var eico = document.createElement('span'); eico.className = 'err-ico';
+      eico.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5l8.5 15h-17z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10.2v4.2M12 17v.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+      be.appendChild(eico);
+      be.appendChild(document.createTextNode(m.c));
       de.appendChild(be);
       var te = document.createElement('div'); te.className = 'msg-tools';
       var rb = document.createElement('button'); rb.className = 'mini';
@@ -708,11 +744,11 @@
         b.innerHTML = '<svg viewBox="0 0 24 24">' + ic + '</svg>' + label;
         b.onclick = fn; return b;
       }
-      var save = mkb('احفظ الصورة', IC.save, function () { saveImage(m.img, m.prompt || ''); });
+      var saveBtn2 = mkb('احفظ الصورة', IC.save, function () { saveImage(m.img, m.prompt || ''); });
       var regen = mkb('ولّد تاني', IC.again, function () { imageInChat('ولّد تاني: ' + (m.prompt || ''), m.prompt || ''); });
       var share = mkb('شارك الصورة', IC.share, function () { shareImage(m.img, m.prompt || 'chatxm'); });
       var ask = mkb('اسأل عن الصورة', IC.ask, function () { send('اعطني أفكار لتطوير الصورة دي: ' + (m.prompt || '')); });
-      t.appendChild(save); t.appendChild(share); t.appendChild(regen); t.appendChild(ask);
+      t.appendChild(saveBtn2); t.appendChild(share); t.appendChild(regen); t.appendChild(ask);
       d.appendChild(t);
       return d;
     }
@@ -721,7 +757,7 @@
     if (m.tFirst && m.tFirst < 60000) {
       var sp = document.createElement('div'); sp.className = 'msg-meta';
       sp.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 9-12h-6z" fill="currentColor"/></svg>' +
-        '<span>أول رد في ' + (m.tFirst / 1000).toFixed(1) + ' ث</span>';
+        '<span>أول رد في ' + toAr((m.tFirst / 1000).toFixed(1)) + ' ث</span>';
       el.appendChild(sp);
     }
     return el;
@@ -744,6 +780,7 @@
   function hideHero() { var e = $('#chat-empty'); if (e) e.classList.add('hide'); }
 
   /* ---------------- image preview before sending ---------------- */
+  var BLANK_PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   var PENDING_IMGS = [];
   function showPreview(data, add) {
     if (data) {
@@ -762,7 +799,8 @@
       var t = $('#input'); if (t) t.focus();
     } else {
       pv.hidden = true;
-      if (im) im.removeAttribute('src');
+      /* never leave the <img> without a src: the browser reads that as a failed load */
+      if (im) im.src = BLANK_PX;
       if (cnt) { cnt.textContent = ''; cnt.hidden = true; }
     }
   }
@@ -774,16 +812,16 @@
     var chip = $('#imgmode'); if (chip) chip.hidden = !IMG_MODE;
     var b = $('#btn-img'); if (b) b.classList.toggle('on', IMG_MODE);
     var inp = $('#input');
-    if (inp) inp.placeholder = IMG_MODE ? 'اوصف الصورة اللي عايزها…' : 'اكتب رسالتك لـ CHAT XM';
+    if (inp) inp.placeholder = IMG_MODE ? 'اوصف الصورة اللي عايزها…' : 'اكتب رسالتك…';
   }
 
   /* ---------------- conversations ---------------- */
   function relTime(ts) {
     var d = Math.floor((Date.now() - (ts || 0)) / 1000);
     if (d < 60) return 'دلوقتي';
-    if (d < 3600) return 'من ' + Math.floor(d / 60) + ' دقيقة';
-    if (d < 86400) return 'من ' + Math.floor(d / 3600) + ' ساعة';
-    if (d < 604800) return 'من ' + Math.floor(d / 86400) + ' يوم';
+    if (d < 3600) return 'من ' + plural(Math.floor(d / 60), 'دقيقة', 'دقيقتين', 'دقايق');
+    if (d < 86400) return 'من ' + plural(Math.floor(d / 3600), 'ساعة', 'ساعتين', 'ساعات');
+    if (d < 604800) return 'من ' + plural(Math.floor(d / 86400), 'يوم', 'يومين', 'أيام');
     return new Date(ts || Date.now()).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
   }
   /* text he can paste into WhatsApp without asterisks and hashes */
@@ -875,7 +913,7 @@
       var d = document.createElement('div');
       d.className = 'item' + (cur && cur.id === c.id ? ' cur' : '') + (c.pin ? ' pinned' : '');
       var last = c.msgs[c.msgs.length - 1] || {};
-      var ii = document.createElement('div'); ii.className = 'ii'; ii.textContent = c.msgs.length;
+      var ii = document.createElement('div'); ii.className = 'ii'; ii.textContent = toAr(c.msgs.length);
       var it = document.createElement('div'); it.className = 'it';
       var nm = document.createElement('div'); nm.className = 'n'; nm.textContent = c.title || 'محادثة';
       var dd = document.createElement('div'); dd.className = 'd';
@@ -893,6 +931,7 @@
       setIco(more, ICO.more, '');
       more.setAttribute('aria-label', 'خيارات المحادثة');
       more.onclick = function () { chatActions(c); };
+      if (c.unread) { var dot = document.createElement('span'); dot.className = 'dot'; d.appendChild(dot); }
       d.appendChild(ii); d.appendChild(it); d.appendChild(more);
       box.appendChild(d);
     });
@@ -988,6 +1027,7 @@
     var last = c.lastOpen || c.ts || 0;
     var stale = last && (Date.now() - last > 3600000);
     cur = c;
+    c.unread = 0;
     if (stale && c.msgs && c.msgs.length) c.resumeAt = last;
     c.lastOpen = Date.now();
     closeSheets();
@@ -1036,8 +1076,9 @@
     if (!txt) return;
     if (N && N.share) { try { N.share(txt); return; } catch (e) {} }
     if (navigator.share) { try { navigator.share({ text: txt }); return; } catch (e) {} }
-    if (N && N.copy) N.copy(txt); else if (navigator.clipboard) navigator.clipboard.writeText(txt);
-    toast('النص اتنسخ — الصقه في أي مكان.');
+    copyText(txt).then(function (ok) {
+      toast(ok ? 'النص اتنسخ — الصقه في أي مكان.' : 'مش قادر أنسخ لوحده — اضغط مطوّل على النص وانسخه.', 4000);
+    });
   }
 
   function shareImage(dataUrl, name) {
@@ -1050,15 +1091,17 @@
     toast('المشاركة مش متاحة على الجهاز ده. استخدم «احفظ الصورة» الأول.');
   }
 
-  function pushMsg(role, text, extra) {
-    var c = ensureChat();
+  function pushMsg(role, text, extra, chat) {
+    var c = chat || ensureChat();
     var m = { r: role, c: text, t: Date.now() };
     if (extra) for (var k in extra) m[k] = extra[k];
     c.msgs.push(m);
     c.ts = m.t;
-    if (role === 'user' && c.title === 'محادثة جديدة') {
+    if (role === 'user' && (!c.title || c.title === 'محادثة جديدة')) {
       c.title = text.replace(/\s+/g, ' ').slice(0, 40) || 'محادثة';
     }
+    /* an answer that lands in a conversation he already left is marked, not lost */
+    if (role === 'ai' && cur && cur.id !== c.id) c.unread = (c.unread || 0) + 1;
     save('xm.chats', CHATS);
     return m;
   }
@@ -1102,10 +1145,12 @@
   function needsWeb(t) {
     var x = String(t || '');
     if (x.length < 6) return false;
+    /* a pasted document or a file summary is not a search query */
+    if (x.length > 400 || /^لخّص الملف/.test(x)) return false;
     if (LIVE_ASK.test(x)) return true;
     return LIVE_CUES.test(x);
   }
-  function webSearch(q) {
+  function webSearch(q, budget) {
     var key = String(q || '').trim().slice(0, 120);
     if (SEARCH_CACHE[key]) return Promise.resolve(SEARCH_CACHE[key]);
     var p = fetch(srvBase() + '/v1/search?q=' + encodeURIComponent(key), { cache: 'no-store' })
@@ -1117,7 +1162,9 @@
       })
       .catch(function () { return []; });
     return new Promise(function (resolve) {
-      var timer = setTimeout(function () { resolve([]); }, 11000);
+      /* the search service can take ten seconds: never hold the answer that long
+         unless he actually asked for sources */
+      var timer = setTimeout(function () { resolve([]); }, budget || 6000);
       p.then(function (rows) { clearTimeout(timer); resolve(rows); });
     });
   }
@@ -1217,14 +1264,14 @@
       .replace(new RegExp('^' + IMG_WORD + '\\s*'), '')
       .replace(/^(ل|عن|فوق|في|على)\s+/, '')
       .trim();
-    if (p.length < 2) p = t;
+    if (p.length < 3) return null; /* "صورة" alone is not a brief: ask what to draw */
     return { text: t, prompt: p };
   }
 
   /* image request typed in the chat: generate and answer with the picture */
   function imageInChat(text, prompt) {
-    ensureChat();
-    pushMsg('user', text);
+    var chat = ensureChat();
+    pushMsg('user', text, null, chat);
     hideHero();
     var iNode = bubbleFor(cur.msgs[cur.msgs.length - 1]);
     iNode.classList.add('new');
@@ -1247,8 +1294,9 @@
       .then(function (src) {
         clearInterval(tick);
         if (ph.parentNode) ph.parentNode.removeChild(ph);
-        pushMsg('ai', imageCaption(q), { img: src, prompt: q });
-        renderMsgs(); scrollDown();
+        pushMsg('ai', imageCaption(q), { img: src, prompt: q }, chat);
+        if (cur === chat) { renderMsgs(); scrollDown(); }
+        else toastAction('الصورة جاهزة في «' + (chat.title || 'محادثة') + '»', 'افتح', function () { openChat(chat.id); });
       })
       .catch(function (e) {
         clearInterval(tick);
@@ -1257,14 +1305,14 @@
         var line = /quota|limit|429|نص الليل|neurons/i.test(why)
           ? 'الصور المجانية مش متاحة دلوقتي. بترجع لوحدها بعد شوية، وكل الصور القديمة محفوظة عندك.'
           : 'مش قادر أعمل الصورة دلوقتي. جرّب تاني بعد لحظة، أو اسألني في حاجة تانية.';
-        pushMsg('ai', line, { err: true });
-        renderMsgs(); scrollDown();
+        pushMsg('ai', line, { err: true }, chat);
+        if (cur === chat) { renderMsgs(); scrollDown(); }
       })
       .then(function () { busy = false; setSendState(); });
   }
 
   function send(text, imgData, displayText) {
-    if (busy) return;
+    if (busy) { toast('استنى الرد الحالي يخلص، أو دوس إيقاف.'); return; }
     text = cleanText(text || '').trim();
     var moreImgs = null;
     if (!imgData && PENDING_IMGS.length) {
@@ -1281,7 +1329,9 @@
     var uExtra = imgData ? { img: imgData } : {};
     if (moreImgs) uExtra.imgs = moreImgs;
     if (displayText && displayText !== text) uExtra.full = text;
-    pushMsg('user', displayText || text || (imgData ? 'اشرح الصورة دي' : ''), uExtra);
+    /* the answer belongs to this conversation even if he walks away from it */
+    var chat = ensureChat();
+    pushMsg('user', displayText || text || (imgData ? 'اشرح الصورة دي' : ''), uExtra, chat);
     hideHero();
     var uNode = bubbleFor(cur.msgs[cur.msgs.length - 1]);
     uNode.classList.add('new');
@@ -1295,9 +1345,9 @@
     if (!imgData && needsWeb(text)) {
       liveQ = text.slice(0, 160);
       progressShow('بدوّر على مصادر حديثة…', null);
-      searchP = webSearch(liveQ).then(function (rows) {
+      searchP = webSearch(liveQ, LIVE_ASK.test(text) ? 13000 : 6500).then(function (rows) {
         liveRows = rows;
-        if (rows && rows.length) progressShow('لقيت ' + rows.length + ' مصادر، بكتب الرد…', null);
+        if (rows && rows.length) progressShow('لقيت ' + toAr(rows.length) + ' مصادر، بكتب الرد…', null);
         else progressHide();
         return rows;
       });
@@ -1319,6 +1369,7 @@
     function onDelta(piece) {
       if (!tFirst) tFirst = Date.now() - t0;
       liveText += piece;
+      if (cur !== chat) return; /* he is reading another conversation: do not paint here */
       if (!liveBox) {
         if (typing.parentNode) typing.parentNode.removeChild(typing);
         liveBox = document.createElement('div'); liveBox.className = 'msg ai';
@@ -1358,11 +1409,11 @@
       if (typing.parentNode) typing.parentNode.removeChild(typing);
       if (liveBox && liveBox.parentNode) liveBox.parentNode.removeChild(liveBox);
       progressHide();
-      var am = pushMsg('ai', answer, tFirst ? { tFirst: tFirst } : null);
+      var am = pushMsg('ai', answer, tFirst ? { tFirst: tFirst } : null, chat);
       if (am) am.tFirst = tFirst || (Date.now() - t0);
-      if (cur) { cur.resumeAt = 0; cur.scroll = 0; save('xm.chats', CHATS); }
-      renderMsgs(); scrollDown();
-      if (S.tts) speak(answer);
+      chat.resumeAt = 0; chat.scroll = 0; save('xm.chats', CHATS);
+      if (cur === chat) { renderMsgs(); scrollDown(); if (S.tts) speak(answer); }
+      else toastAction('الرد وصل في «' + (chat.title || 'محادثة') + '»', 'افتح', function () { openChat(chat.id); });
       setTimeout(maybeSummarize, 400);
     }).catch(function (e) {
       clearTimeout(slowT);
@@ -1370,9 +1421,9 @@
       if (liveBox && liveBox.parentNode) liveBox.parentNode.removeChild(liveBox);
       if (STOPPED || (e && e.name === 'AbortError')) {
         var part = cleanText(liveText || '');
-        if (part) pushMsg('ai', part);
-        else pushMsg('ai', 'وقفت التوليد قبل ما يبدأ. اسأل تاني وقت ما تحب.');
-        renderMsgs(); scrollDown();
+        if (part) pushMsg('ai', part, null, chat);
+        else pushMsg('ai', 'وقفت التوليد قبل ما يبدأ. اسأل تاني وقت ما تحب.', null, chat);
+        if (cur === chat) { renderMsgs(); scrollDown(); }
         return;
       }
       var raw = String((e && e.text) || (e && e.message) || '');
@@ -1381,8 +1432,8 @@
       if (partial) {
         /* the answer started arriving and then the line dropped: keep what he got */
         progressHide();
-        pushMsg('ai', partial + '\n\n— الرد اتقطع هنا.');
-        renderMsgs(); scrollDown();
+        pushMsg('ai', partial + '\n\n— الرد اتقطع هنا.', null, chat);
+        if (cur === chat) { renderMsgs(); scrollDown(); }
         toastAction('الرد اتقطع في النص', 'كمّل', function () { send('كمّل الرد من حيث وقفت'); }, 9000);
         return;
       }
@@ -1397,8 +1448,9 @@
       if (code === 'limit' || code === 'quota' || (e && e.status === 429)) {
         waitCountdown(45, 'الخدمة المجانية مسموح لها بطلب واحد كل 45 ثانية');
       }
-      pushMsg('ai', msg, { err: true });
-      renderMsgs(); scrollDown();
+      pushMsg('ai', msg, { err: true }, chat);
+      if (cur === chat) { renderMsgs(); scrollDown(); }
+      else toastAction('في مشكلة في «' + (chat.title || 'محادثة') + '»', 'افتح', function () { openChat(chat.id); });
       /* a phone that just came back on the network should not need him to retype */
       if (code === 'net' && !STOPPED) {
         var retryOnOnline = function () {
@@ -1433,7 +1485,7 @@
     var total = Math.max(1, Math.round(sec || 45));
     var left = total;
     var paint = function () {
-      progressShow((msg || 'استنى شوية') + ' — ' + left + ' ثانية', Math.round(((total - left) / total) * 100));
+      progressShow((msg || 'استنى شوية') + ' — ' + toAr(left) + ' ثانية', Math.round(((total - left) / total) * 100));
     };
     paint();
     WAIT_T = setInterval(function () {
@@ -1572,7 +1624,7 @@
       fr.onprogress = function (e) {
         if (e.lengthComputable && e.total) {
           var pct = Math.round((e.loaded / e.total) * 100);
-          progressShow('بقرا الملف ' + pct + '%', pct);
+          progressShow('بقرا الملف ' + toAr(pct) + '%', pct);
         } else progressShow('بقرا الملف…', null);
       };
       fr.onload = function () { resolve(fr.result); };
@@ -1634,12 +1686,12 @@
     try {
       var img = new Image();
       img.onload = function () {
-        var max = 1280, w = img.width, h = img.height;
+        var max = 1024, w = img.width, h = img.height;
         if (w > max || h > max) { var s = Math.min(max / w, max / h); w = Math.round(w * s); h = Math.round(h * s); }
         try {
           var c = document.createElement('canvas'); c.width = w; c.height = h;
           c.getContext('2d').drawImage(img, 0, 0, w, h);
-          var out = c.toDataURL('image/jpeg', 0.82);
+          var out = c.toDataURL('image/jpeg', 0.74);
           cb(out && out.length > 1000 ? out : dataUrl);
         } catch (e) { cb(dataUrl); }
       };
@@ -1660,6 +1712,39 @@
     fr.readAsDataURL(file);
   }
 
+  /* A PDF can store Arabic as positioned letter shapes (Chrome's own PDF writer does).
+     Read literally that comes out as isolated glyphs in reading-left-to-right order:
+     "ﻲ ﺒ ﻳ ﺮ ﺠ ﺗ" instead of "تجريبي". Lines built from those shapes are put back into
+     logical order and turned into normal Arabic letters; ordinary PDFs are untouched. */
+  function pdfLines(items) {
+    var lines = [], cur = [], curY = null;
+    items.forEach(function (it) {
+      if (!it || !it.str || !it.transform) return;
+      var y = Math.round(it.transform[5]);
+      if (curY === null || Math.abs(y - curY) <= 2) {
+        cur.push(it.str);
+        if (curY === null) curY = y;
+      } else {
+        lines.push(cur); cur = [it.str]; curY = y;
+      }
+    });
+    if (cur.length) lines.push(cur);
+    return lines.map(function (line) {
+      var joined = line.join(''), shapes = 0, base = 0, latin = 0;
+      for (var i = 0; i < joined.length; i++) {
+        var c = joined.charCodeAt(i);
+        if (c >= 0xFB50 && c <= 0xFEFF) shapes++;
+        else if ((c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F)) base++;
+        else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) latin++;
+      }
+      var seq = line;
+      if (shapes > 0 && shapes >= base) seq = line.slice().reverse();
+      var out = seq.join(shapes > 0 ? '' : ' ');
+      if (shapes > 0) { try { out = out.normalize('NFKC'); } catch (e) {} }
+      return out.replace(/\s+$/,'').replace(/^\s+/,'');
+    }).join('\n');
+  }
+
   function pdfText(file) {
     return new Promise(function (resolve, reject) {
       if (!window.pdfjsLib) return reject(new Error('pdf lib missing'));
@@ -1676,7 +1761,7 @@
                 chain = chain.then(function () {
                   return doc.getPage(p).then(function (pg) {
                     return pg.getTextContent().then(function (tc) {
-                      var s = tc.items.map(function (it) { return it.str; }).join(' ');
+                      var s = pdfLines(tc.items);
                       if (s.trim()) out.push('— صفحة ' + p + ' —\n' + s);
                     });
                   });
@@ -1735,7 +1820,7 @@
       FILES.unshift(rec); if (FILES.length > 25) FILES.pop();
       save('xm.files', FILES);
       progressHide();
-      toast('تم: ' + file.name + ' (' + text.length + ' حرف)');
+      toast('تم: ' + file.name + ' (' + toAr(text.length) + ' حرف)');
       route('files');
       summarizeFile(rec);
     }).catch(function (e) {
@@ -1763,7 +1848,7 @@
     FILES.forEach(function (f) {
       var d = document.createElement('div'); d.className = 'item';
       d.innerHTML = '<div class="ii">' + (f.kind || 'FILE').slice(0, 4) + '</div>' +
-        '<div class="it"><div class="n">' + esc(f.name) + '</div><div class="d">' + f.chars + ' حرف · ' + (f.kind || '') + '</div></div>';
+        '<div class="it"><div class="n">' + esc(f.name) + '</div><div class="d">' + toAr(f.chars) + ' حرف · ' + (f.kind || '') + '</div></div>';
       var sum = document.createElement('button'); sum.className = 'x'; setIco(sum, ICO.list, 'لخّص');
       sum.onclick = function () { summarizeFile(f); };
       var del = document.createElement('button'); del.className = 'x'; setIco(del, ICO.x, 'حذف');
@@ -1786,22 +1871,6 @@
     'أيقونة تطبيق': 'app icon, centered, simple background, glossy'
   };
   var curStyle = 'واقعي';
-
-  function genImage() {
-    var p = ($('#img-prompt').value || '').trim();
-    if (!p) { toast('اكتب وصف الصورة الأول.'); return; }
-    lastImgPrompt = p;
-    var out = $('#img-out');
-    out.innerHTML = '<div class="pill-note"><span class="spin"></span> بولّد الصورة…</div>';
-    var full = p + (STYLE_MAP[curStyle] ? ', ' + STYLE_MAP[curStyle] : '');
-    imageChain(full)
-      .then(function (src) {
-        showImage(out, src, p);
-      })
-      .catch(function () {
-        showImgError(out);
-      });
-  }
 
   /* Chat Xm service: prompt is expanded server-side, one real image or an honest error */
   function srvImage(prompt) {
@@ -1953,25 +2022,6 @@
     });
   }
 
-  function showImage(out, src, p) {
-    out.innerHTML = '';
-    var img = new Image(); img.src = src; out.appendChild(img);
-    var row = document.createElement('div');
-    row.className = 'style-row';
-    var b1 = document.createElement('button'); b1.className = 'btn-ghost'; b1.textContent = 'احفظ الصورة';
-    b1.onclick = function () { saveImage(src, p); };
-    var b2 = document.createElement('button'); b2.className = 'btn-ghost'; b2.textContent = 'ولّد تاني';
-    b2.onclick = function () { genImage(); };
-    var b3 = document.createElement('button'); b3.className = 'btn-ghost'; b3.textContent = 'اسأل عن الصورة';
-    b3.onclick = function () { closeSheets(); newChat(true); route('chat'); send('ولّدت صورة بالوصف: ' + p + '. اعطني أفكار لتطويرها أو استخدمها.'); };
-    row.appendChild(b1); row.appendChild(b2); row.appendChild(b3);
-    out.appendChild(row);
-  }
-
-  function showImgError(out) {
-    out.innerHTML = '<div class="pill-note">مش قادر أعمل الصورة دلوقتي. جرّب تاني بعد شوية أو غيّر الوصف شويه — مفيش أي دفع ولا حد شهري.</div>';
-  }
-
   function saveImage(url, prompt) {
     fetch(url).then(function (r) { return r.blob(); }).then(function (b) {
       var fr = new FileReader();
@@ -1990,44 +2040,22 @@
   }
 
   /* =========================================================
-     RENDER: home / more
+     RENDER: settings
      ========================================================= */
-  function renderHome() {
-    var g = $('#feature-grid'); if (!g) return;
-    g.innerHTML = '';
-    FEATURES.forEach(function (f) {
-      var b = document.createElement('button'); b.className = 'fcard';
-      b.innerHTML = '<div class="fi">' + icon(f.icon) + '</div><div><div class="ft">' + f.t + '</div><div class="fs">' + f.s + '</div></div>';
-      b.onclick = function () { openFeature(f.k); };
-      g.appendChild(b);
-    });
-  }
   function renderMore() {
-    renderHome();
     renderFavs();
     var n1 = $('#set-name'), n2 = $('#set-instr'), n3 = $('#set-tts'), n4 = $('#set-egy'), n5 = $('#about-mode');
     if (n1) n1.value = S.name || '';
     if (n2) n2.value = S.instr || '';
     if (n3) n3.checked = !!S.tts;
     if (n4) n4.checked = !!S.egy;
+    /* the switches must show the saved state, not a default */
+    $$('.row-toggle input').forEach(function (cb) {
+      var sw = cb.closest('.switch');
+      if (sw) sw.classList.toggle('on', !!cb.checked);
+    });
     paintRate();
     if (n5) n5.textContent = 'الوضع: مجاني بالكامل — محادثة وصور وقراءة صور وملفات. مفيش مفتاح ولا اشتراك.';
-  }
-
-  function openFeature(k) {
-    if (k === 'chat' || k === 'voice' || k === 'translate' || k === 'summary' || k === 'study' || k === 'ideas' || k === 'tools') {
-      newChat(true); route('chat');
-      if (k === 'voice') { setTimeout(startVoice, 250); }
-      if (k === 'translate') { $('#input').value = 'ترجم من العربي للإنجليزي:\n'; autoGrow(); $('#input').focus(); }
-      if (k === 'summary') { $('#input').value = 'لخّص النص التالي في نقاط:\n'; autoGrow(); $('#input').focus(); }
-      if (k === 'study') { $('#input').value = 'اشرح لي ببساطة: '; autoGrow(); $('#input').focus(); }
-      if (k === 'ideas') { $('#input').value = 'اعطني 10 أفكار مبتكرة عن: '; autoGrow(); $('#input').focus(); }
-      if (k === 'tools') route('more');
-      return;
-    }
-    if (k === 'imggen') { route('chat'); $('#input').value = 'اعملي صورة '; autoGrow(); $('#input').focus(); toast('اوصف الصورة وأنا هعملهالك'); return; }
-    if (k === 'readfile') { $('#file-input').click(); return; }
-    if (k === 'readimg' || k === 'describeimg') { $('#img-input').click(); return; }
   }
 
   /* =========================================================
@@ -2060,8 +2088,6 @@
     var b = $('#mem-clear'); if (b) b.hidden = !sum;
   }
   function closeSheets() { $$('.sheet-mask').forEach(function (m) { m.classList.remove('on'); }); }
-
-  function renderModelSheet() { /* model choice removed: the service picks the provider */ }
 
   function addFav(text) {
     FAVS.unshift({ id: uid(), t: text, ts: Date.now() });
@@ -2152,7 +2178,7 @@
     save('xm.chats', CHATS); save('xm.favs', FAVS); save('xm.settings', S);
     cur = null; ensureChat();
     renderMsgs(); renderChats();
-    toast(added ? ('رجعت ' + added + ' محادثة') : 'محادثاتك موجودة بالفعل');
+    toast(added ? ('رجعت ' + toAr(added) + ' محادثة') : 'محادثاتك موجودة بالفعل');
     return added;
   }
   function pickBackup() {
@@ -2239,7 +2265,14 @@
         var sb = $('#btn-send'); if (sb) sb.classList.toggle('dim', !has && !PENDING_IMGS.length);
       });
       inp.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(inp.value); }
+        if (e.key !== 'Enter') return;
+        /* on a phone keyboard Enter has to make a new line, like every chat app */
+        var touch = true;
+        try { touch = window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window); } catch (er) {}
+        if (e.ctrlKey || e.metaKey) { e.preventDefault(); send(inp.value); return; }
+        if (e.shiftKey || touch) return;
+        e.preventDefault();
+        send(inp.value);
       });
     }
 
@@ -2303,9 +2336,43 @@
       var txt = (tools && tools.dataset.text) || '';
       if (b.dataset.act === 'copy') {
         var clean = readable(txt);
-        if (N && N.copy) N.copy(clean);
-        else if (navigator.clipboard) navigator.clipboard.writeText(clean);
-        toast('اتنسخ');
+        copyText(clean).then(function (ok) {
+          if (!ok) { toast('مش قادر أنسخ لوحده — اضغط مطوّل على النص وانسخه.', 4500); return; }
+          var old = b.innerHTML;
+          b.classList.add('done');
+          b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>اتنسخ';
+          setTimeout(function () { b.classList.remove('done'); b.innerHTML = old; }, 1500);
+        });
+      } else if (b.dataset.act === 'more' && b.closest('.msg').classList.contains('me')) {
+        var umsg = b.closest('.msg');
+        var uIdx = umsg ? parseInt(umsg.dataset.i, 10) : -1;
+        actionSheet('خيارات الرسالة', [
+          { label: 'ابعت الرسالة تاني', icon: ICO.list, fn: function () { if (txt) send(txt); else toast('مفيش نص أبعته تاني.'); } },
+          { label: 'امسح الرسالة', danger: true, icon: ICO.x, fn: function () {
+            var uc = ensureChat();
+            if (uIdx < 0 || !uc.msgs[uIdx]) { toast('مش لاقي الرسالة دي.'); return; }
+            var ugone = uc.msgs[uIdx];
+            uc.msgs.splice(uIdx, 1);
+            save('xm.chats', CHATS); renderMsgs();
+            toastAction('اتمسحت الرسالة', 'رجّع', function () { uc.msgs.splice(uIdx, 0, ugone); save('xm.chats', CHATS); renderMsgs(); });
+          } }
+        ]);
+      } else if (b.dataset.act === 'more') {
+        var mmsg = b.closest('.msg');
+        var mIdx = mmsg ? parseInt(mmsg.dataset.i, 10) : -1;
+        actionSheet('خيارات الرد', [
+          { label: 'حفظ في المحفوظات', icon: ICO.star, fn: function () { addFav(txt); } },
+          { label: 'مشاركة الرد', icon: ICO.bk, fn: function () { shareText(readable(txt)); } },
+          { label: 'اعمل الرد تاني', icon: ICO.list, fn: function () { if (mIdx >= 0) regenerate(mIdx); else toast('مش لاقي الرد ده.'); } },
+          { label: 'امسح الرد', danger: true, icon: ICO.x, fn: function () {
+            var dc2 = ensureChat();
+            if (mIdx < 0 || !dc2.msgs[mIdx]) { toast('مش لاقي الرد ده.'); return; }
+            var gone2 = dc2.msgs[mIdx];
+            dc2.msgs.splice(mIdx, 1);
+            save('xm.chats', CHATS); renderMsgs();
+            toastAction('اتمسح الرد', 'رجّع', function () { dc2.msgs.splice(mIdx, 0, gone2); save('xm.chats', CHATS); renderMsgs(); });
+          } }
+        ]);
       } else if (b.dataset.act === 'fav') addFav(txt);
       else if (b.dataset.act === 'speak') speak(txt);
       else if (b.dataset.act === 'share') shareText(readable(txt));
@@ -2394,11 +2461,11 @@
       return 'exit';
     },
     state: function () { return { settings: S, chats: CHATS, favs: FAVS, files: FILES }; },
-    send: send, route: route, chatComplete: chatComplete, md: md, genImage: genImage,
+    send: send, route: route, chatComplete: chatComplete, md: md,
     extractText: extractText, addFile: addFile, openSheet: openSheet, closeSheets: closeSheets,
-    renderModelSheet: renderModelSheet, renderMsgs: renderMsgs, speak: speak,
+    renderMsgs: renderMsgs, speak: speak,
     setSettings: function (o) { for (var k in o) S[k] = o[k]; save('xm.settings', S); },
-    openFeature: openFeature, showPreview: showPreview, setImgMode: setImgMode,
+    showPreview: showPreview, setImgMode: setImgMode,
     renderChats: renderChats, openChat: openChat, regenerate: regenerate,
     shareText: shareText, imageRequest: imageRequest,
     state2: function () { return { cur: cur, pending: PENDING_IMGS.length }; }

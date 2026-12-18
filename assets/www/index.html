@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#050506">
 <title>CHAT XM</title>
+<link rel="icon" type="image/png" href="img/logo.png">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -102,7 +103,7 @@
       </div>
 
       <div class="preview" id="preview" hidden>
-        <img id="preview-img" alt="">
+        <img id="preview-img" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
         <span class="preview-count" id="preview-count" hidden></span>
         <button class="btn preview-x" id="preview-x" aria-label="شيل الصورة">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -325,7 +326,7 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
