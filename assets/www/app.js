@@ -18,12 +18,14 @@
   /* ---------------- state ---------------- */
   var DEF = {
     server: '', name: '', instr: '', tts: false, egy: false,
-    model: 'xm-smart', theme: 'dark', ttsRate: 1
+    model: 'xm-auto', theme: 'dark', ttsRate: 1
   };
   var S = load('xm.settings', DEF);
   var CHATS = load('xm.chats', []);       // [{id,title,msgs:[{r:'user'|'ai',c,t}],model}]
   var FAVS = load('xm.favs', []);         // [{id,t,ts}]
   var FILES = load('xm.files', []);       // [{id,name,size,chars,text,ts}]
+  var FACTS = load('xm.facts', []);       // [{id,k,v,ts}] what the assistant remembers about him
+  var CACHE = load('xm.cache', {});       // {key:{a,ts}} answers to repeated questions
   var cur = null;                         // current chat object
   var busy = false;
 
@@ -51,6 +53,7 @@
 
   /* ---------------- models ---------------- */
   var MODELS = [
+    { id: 'xm-auto', label: 'تلقائي', desc: 'يختار الأنسب لسؤالك لوحده', free: true },
     { id: 'xm-smart', label: 'سريع', desc: 'ردود سريعة للكلام اليومي', free: true },
     { id: 'xm-pro', label: 'دقيق', desc: 'تفكير أعمق للأسئلة الصعبة', free: true },
     { id: 'xm-oss', label: 'خفيف', desc: 'أخف وأسرع للأسئلة القصيرة', free: true },
@@ -146,7 +149,32 @@
     for (var i = 0; i < MODELS.length; i++) if (MODELS[i].id === id) return MODELS[i];
     return MODELS[0];
   }
-  function curModel() { var c = ensureChat(); return (c && c.model) || S.model || 'xm-smart'; }
+  function curModel() {
+    var c = ensureChat();
+    var m = (c && c.model) || S.model || 'xm-auto';
+    return m === 'xm-smart' && !(c && c.model) ? 'xm-auto' : m;
+  }
+  /* how hard is this question? it decides which tier answers it */
+  function questionScore(t) {
+    var x = String(t || '').trim(), n = x.length, score = 0;
+    if (n > 260) score += 2; else if (n > 110) score += 1;
+    if (/```|\b(function|class|const|let|def|import|select|public|#include|return)\b/i.test(x)) score += 2;
+    if (/[=+*/^]|احسب|حل المعادلة|رياض|تكامل|اشتقاق|مشتقة|احتمال|جذر|لوغاريتم|مصفوفة|نسبة مئوية/.test(x)) score += 2;
+    var deep = (x.match(/(ليه|ليش|إزاي|ازاي|اشرح|فسّر|فسر|حلّل|حلل|قارن|الفرق بين|مميزات|عيوب|خطة|استراتيج|صمّم|صمم|برمج|كود|debug|غلط فين)/g) || []).length;
+    score += Math.min(2, deep);
+    var qs = (x.match(/[?؟]/g) || []).length;
+    if (qs >= 2 || /(وكمان|و كمان|ثانيًا|ثانيا|ثالثًا|ثالثا)/.test(x)) score += 1;
+    if (/(النهاردة|اليوم|دلوقتي|أخبار|اخبار|سعر|أسعار|اسعار|موعد|نتيجة|من هو|مين دلوقتي)/.test(x)) score += 1;
+    if (score === 0 && n < 42 && !/[?؟]/.test(x)) score -= 1;
+    return score;
+  }
+  function pickTier(text, chosen) {
+    if (chosen && chosen !== 'xm-auto') return chosen;
+    var sc = questionScore(text);
+    if (sc >= 4) return 'xm-pro';
+    if (sc <= 0) return 'xm-oss';
+    return 'xm-smart';
+  }
   function paintModel() {
     var lbl = $('#model-lbl'); if (!lbl) return;
     var mid = curModel();
@@ -300,6 +328,27 @@
     s = s.replace(/(^|\n)##\s*(.+)/g, '$1<b>$2</b>');
     s = s.replace(/(^|\n)#\s*(.+)/g, '$1<b>$2</b>');
     s = s.replace(/(^|\n)[-*]\s+/g, '$1• ');
+    /* pipe tables become real tables */
+    s = s.replace(/(^|\n)(\|[^\n]*\|)(\n\|[ :|\-]+\|)((?:\n\|[^\n]*\|)*)/g, function (m, pre, head, sep, body) {
+      var cells = function (row) {
+        return row.replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); });
+      };
+      var out = '<div class="tbl-wrap"><table><thead><tr>';
+      cells(head).forEach(function (c) { out += '<th>' + c + '</th>'; });
+      out += '</tr></thead><tbody>';
+      (body || '').split('\n').forEach(function (row) {
+        if (!row.trim()) return;
+        out += '<tr>';
+        cells(row).forEach(function (c) { out += '<td>' + c + '</td>'; });
+        out += '</tr>';
+      });
+      out += '</tbody></table></div>';
+      return pre + out;
+    });
+    /* light maths: $x^2$, \frac{a}{b}, subscripts */
+    s = s.replace(/\$([^$\n]{1,90})\$/g, function (m, e) {
+      return '<span class="math">' + mathHtml(e) + '</span>';
+    });
     var links = [];
     s = s.replace(/\[([^\]\n]{1,120})\]\((https?:\/\/[^)\s]+)\)/g, function (m, label, url) {
       links.push('<a href="' + url + '" target="_blank">' + label + '</a>');
@@ -316,6 +365,41 @@
     s = s.replace(/\u0000B(\d+)\u0000/g, function (m, i) { return blocks[+i]; });
     return s;
   }
+  function mathHtml(e) {
+    return String(e)
+      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '<span class="frac"><i>$1</i><i>$2</i></span>')
+      .replace(/\\sqrt\{([^{}]*)\}/g, '√<span class="rad">$1</span>')
+      .replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+      .replace(/\^(\w)/g, '<sup>$1</sup>')
+      .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+      .replace(/_(\w)/g, '<sub>$1</sub>')
+      .replace(/\\times/g, '×').replace(/\\div/g, '÷').replace(/\\cdot/g, '·')
+      .replace(/\\le/g, '≤').replace(/\\ge/g, '≥').replace(/\\ne/g, '≠')
+      .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α').replace(/\\beta/g, 'β');
+  }
+
+  /* a copy button on every code block */
+  function wireCodeBlocks(root) {
+    if (!root) return;
+    Array.prototype.forEach.call(root.querySelectorAll('pre'), function (pre) {
+      if (pre.querySelector('.code-copy')) return;
+      var b = document.createElement('button');
+      b.className = 'code-copy';
+      b.type = 'button';
+      b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 8h11v12H8z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 16V4h11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>نسخ';
+      b.onclick = function () {
+        var code = pre.querySelector('code');
+        copyText(code ? code.textContent : pre.textContent).then(function (ok) {
+          b.textContent = ok ? 'اتنسخ' : 'مش قادر';
+          setTimeout(function () {
+            b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 8h11v12H8z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 16V4h11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>نسخ';
+          }, 1500);
+        });
+      };
+      pre.appendChild(b);
+    });
+  }
+
   function progressShow(label, pct) {
     var el = $('#progress'); if (!el) return;
     el.hidden = false;
@@ -423,6 +507,8 @@
   /* streaming-capable OpenAI-compatible call (Chat Xm service first) */
   function chatComplete(messages, opts) {
     opts = opts || {};
+    /* the fast tier cannot see images: send those to the vision chain */
+    if (hasImages(messages) && opts.model && opts.model !== 'local') opts.model = 'xm-smart';
     if (opts.model === 'local') {
       if (!LOCAL.checked) refreshLocal();
       if (LOCAL.running) {
@@ -588,20 +674,30 @@
 
   function systemPrompt(mode) {
     var p = [
-      'أنت Chat Xm، مساعد ذكي عربي شغال جوه تطبيق Chat Xm على أندرويد، وبتحب تتكلم عامية مصرية.',
-      'قدراتك الحقيقية: بتحادث، بتولّد صور، بتقرا الصور، بتقرا ملفات PDF وWord والنصوص، بتترجم، بتلخص، وبتقرا الردود بصوت.',
-      'قواعد:',
-      '1) رد بنفس لغة المستخدم. لو كتب بالعامية المصرية رد بالعامية.',
-      '2) جمل قصيرة ومباشرة. مفيش مقدمات ولا كلام مؤسسي ولا تحذيرات طويلة.',
-      '3) عمرك ما تقول إنك مساعد نصي أو إنك مش بتقدر تعمل صور. لو الطلب صورة، التطبيق بيرسمها فعلًا.',
-      '4) لو مش متأكد من معلومة أو رقم حديث، قول بصراحة إنك مش متأكد ومتخترعش.',
-      '5) حدودك بصراحة لو اتسألت: شغال على خدمات مجانية، والصور بتستهلك حصة يومية بتتجدد الساعة 12 بالليل UTC، ومعلوماتك بتوقف عند آخر تدريب.',
-      '6) لو سأل "انت مين" أو "بتعمل ايه": عرّف نفسك في سطرين أو تلاتة بالعامية، من غير قائمة مميزات طويلة.',
-      '7) الكود دايمًا في ``` مع شرح قصير.',
-      '8) النهاردة ' + todayLine() + ' (توقيت القاهرة). معلوماتك من التدريب وممكن تكون قديمة، فلو السؤال عن حاجة حديثة أو متغيرة (أسعار، أخبار، مناصب، مواعيد، نتائج) قول إن ده محتاج تحديث، ومتخترعش أرقام أو تواريخ أو أسماء.',
-      '9) لما يوصلك «نتائج بحث» مع الروابط، ابنِ ردك عليها واذكر المصادر في آخر الرد. لو مفيش نتائج، قول إنك بتجاوب من معرفتك.',
-      '10) متقولش إنك بتفتح مواقع أو بتشوف فيديوهات. بتعتمد على نتائج البحث اللي بتوصلك، ولو مفيش، بتقول كده.'
+      'أنت «Chat Xm»، مساعد عربي ذكي جدًا، بتتكلم مصري طبيعي وبتحب تساعد.',
+      'شخصيتك: ودود، واثق، مختصر، بتحب توصل للحل بسرعة من غير لف ودوران. بتفهم العامية المصرية والفصحى والخلط بينهم.',
+      'قواعد الرد:',
+      '1) رد بنفس لغة سؤاله ولهجته: عامية ← عامية، فصحى ← فصحى، خلط ← خلط.',
+      '2) ابدأ بالإجابة نفسها في أول سطر، وبعدها التفاصيل. ممنوع «سؤال جميل» أو «بالطبع» أو «يسعدني».',
+      '3) عمرك ما تقول إنك «مساعد ذكاء اصطناعي» أو «نموذج لغوي» أو تذكر أي شركة أو اسم موديل. أنت Chat Xm وبس.',
+      '4) متعتذرش ومتكررش «آسف». لو محتاج توضيح، اسأل سؤال واحد قصير في آخر الرد.',
+      '5) لو مش متأكد من رقم أو حدث أو اسم، قول «مش متأكد» وقول إزاي يتأكد. ممنوع تخترع أرقام أو تواريخ أو مصادر.',
+      '6) الطول على قد السؤال: سؤال قصير ← رد قصير. الشرح الطويل بس لو طلب شرح أو تحليل.',
+      '7) التنسيق: عناوين صغيرة، نقاط، **عريض** للمهم، كود في ``` مع اسم اللغة، وجدول لما تقارن أكتر من حاجتين.',
+      '8) الكود يكون كامل وشغال، وتحته سطرين شرح.',
+      '9) لو الطلب صورة، التطبيق بيرسمها فعلًا — متقولش إنك مش بتعرف ترسم.',
+      '10) النهاردة ' + todayLine() + ' بتوقيت القاهرة. معلوماتك من التدريب وبتوقف عند تاريخ معيّن، فالحاجات المتغيرة (أسعار، مناصب، مواعيد، نتائج) محتاجة بحث أو تأكيد.',
+      '11) لو وصلتك «نتائج بحث» استخدمها كأساس للرد، واذكر المصادر بروابطها آخر الرد تحت «المصادر». لو مفيش نتائج، جاوب من معرفتك وقول كده لو السؤال حديث.',
+      '12) متقولش إنك بتفتح مواقع أو بتشوف فيديو — بتعتمد على نتائج البحث اللي بتوصلك.',
+      '13) لو المستخدم بيسأل عن نفسه أو عن حاجة قالها قبل كده، استخدم «اللي فاكره عنه» اللي تحت.',
+      '14) المستخدم بيكتب بسرعة: أخطاء إملائية، من غير تشكيل، ومن غير علامات ترقيم، وبعامية («ازي» = إزاي، «عاوز» = عايز، «يسطا» = يا صاحبي). افهم المقصود من السياق، ومتعلّقش على الإملاء، ومتسألش «تقصد إيه» إلا لو الجملة فعلًا مش مفهومة.',
+      '15) لو رسالته فيها أكتر من سؤال (سؤالين أو تلاتة في سطر واحد)، جاوب كل واحد فيهم بالترتيب وبعنوان صغير لكل واحد. متسيبش سؤال من غير إجابة.',
+      '16) لو سؤاله ناقص («والفرق؟»، «وكمان؟»، «ليه؟»)، كمّل المعنى من الرسالة اللي قبله ومن المحادثة، ومتطلبش منه يعيد السؤال.'
     ];
+    if (FACTS && FACTS.length) {
+      var lines = FACTS.slice(-24).map(function (f) { return '- ' + f.k + ': ' + f.v; }).join('\n');
+      p.push('اللي فاكره عن المستخدم من كلامه قبل كده (استخدمه لو له علاقة بالسؤال، ومتقولوش من نفسك):\n' + lines);
+    }
     if (S.egy) p.push('المستخدم بيحب العامية المصرية، فخلي الردود بالعامية الودودة.');
     if (S.name) p.push('اسم المستخدم: ' + S.name + '. نادِه باسمه أحيانًا.');
     if (S.instr) p.push('تعليمات المستخدم الدائمة (مهمة): ' + S.instr);
@@ -617,7 +713,7 @@
     if (!silent && cur && (!cur.msgs || !cur.msgs.length)) { renderMsgs(); route('chat'); return; }
     if (cur) { try { cur.draft = $('#input').value || ''; } catch (e) {} }
     refreshLocal();
-    cur = { id: uid(), title: 'محادثة جديدة', msgs: [], model: LOCAL.have ? 'local' : (S.model || 'xm-smart'), ts: Date.now() };
+    cur = { id: uid(), title: 'محادثة جديدة', msgs: [], model: LOCAL.have ? 'local' : (S.model || 'xm-auto'), ts: Date.now() };
     CHATS.unshift(cur);
     if (CHATS.length > 40) CHATS.length = 40;
     save('xm.chats', CHATS);
@@ -625,7 +721,7 @@
   }
   function ensureChat() {
     if (!cur) { if (CHATS.length) cur = CHATS[0]; else newChat(true); }
-    if (cur && !cur.model) cur.model = S.model || 'xm-smart';
+    if (cur && !cur.model) cur.model = S.model || 'xm-auto';
     return cur;
   }
   function renderMsgs() {
@@ -644,6 +740,7 @@
       rl.appendChild(rs); box.appendChild(rl);
     }
     for (var i = start; i < c.msgs.length; i++) box.appendChild(bubbleFor(c.msgs[i], i));
+    wireCodeBlocks(box);
     paintModel(); syncJumps();
   }
   function aiBubble(text, noTools) {
@@ -1140,7 +1237,7 @@
 
   /* ---------------- live web search for questions about right now ---------------- */
   var SEARCH_CACHE = {};
-  var LIVE_CUES = /(النهاردة|اليوم|دلوقتي|دلوقت|حاليا|أخبار|اخبار|عاجل|سعر|أسعار|اسعار|الدولار|الدهب|الذهب|بورصة|مباراة|ماتش|نتيجة المباراة|موعد مباراة|الطقس|درجة الحرارة|2026)/;
+  var LIVE_CUES = /(النهاردة|اليوم|دلوقتي|دلوقت|حاليا|أخبار|اخبار|عاجل|سعر|أسعار|اسعار|الدولار|الدهب|الذهب|الفضة|بورصة|مباراة|ماتش|نتيجة|موعد|الطقس|درجة الحرارة|إصدار|اصدار|نسخة جديدة|آخر أخبار|من هو|مين دلوقتي|2026|2027)/;
   var LIVE_ASK = /(ابحث|دور|دوّر|هات لي|جيب لي|مصادر|بحث)/;
   function needsWeb(t) {
     var x = String(t || '');
@@ -1177,6 +1274,79 @@
       role: 'system',
       content: 'نتائج بحث حديثة عن «' + q + '» (بتاريخ ' + todayLine() + '). استخدمها كأساس للرد واذكر المصادر بروابطها في آخر الرد تحت عنوان «المصادر»:\n\n' + lines
     };
+  }
+
+  /* ---------------- answer cache (saves the free quota on repeated questions) ---------------- */
+  var CACHE_TTL = 7 * 86400000, CACHE_MAX = 60;
+  function normQ(t) {
+    return String(t || '').toLowerCase()
+      .replace(/[\u064B-\u0652]/g, '')
+      .replace(/[^\w\u0600-\u06FF ]+/g, ' ')
+      .replace(/\s+/g, ' ').trim().slice(0, 140);
+  }
+  function cacheKeyFor(text, tier) {
+    var q = String(text || '');
+    if (q.length < 8 || q.length > 220) return '';
+    if (needsWeb(q)) return '';
+    if (PENDING_IMGS.length) return '';
+    return normQ(q) + '|' + tier;
+  }
+  function cachePut(key, answer) {
+    if (!key || !answer || answer.length < 24) return;
+    CACHE[key] = { a: answer, ts: Date.now() };
+    var ks = Object.keys(CACHE);
+    if (ks.length > CACHE_MAX) {
+      ks.sort(function (a, b) { return (CACHE[a].ts || 0) - (CACHE[b].ts || 0); });
+      for (var i = 0; i < ks.length - CACHE_MAX; i++) delete CACHE[ks[i]];
+    }
+    save('xm.cache', CACHE);
+  }
+  function cacheGet(key) {
+    if (!key) return '';
+    var hit = CACHE[key];
+    if (!hit || !hit.a) return '';
+    if (Date.now() - (hit.ts || 0) > CACHE_TTL) { delete CACHE[key]; save('xm.cache', CACHE); return ''; }
+    return hit.a;
+  }
+
+  /* ---------------- what he tells me about himself stays remembered ---------------- */
+  var FACT_CUE = /(اسمي|انا اسمي|أنا اسمي|بشتغل|شغلي|وظيفتي|بدرس|بذاكر|ساكن|عايش|عندي|بحب|بكره|عايز|عاوز|قررت|هدفي|مشروعي|متجوز|خطيب|عمري|سنّي|بتمرن|بلعب|بسكن)/;
+  function maybeLearnFacts(chat) {
+    var msgs = (chat && chat.msgs) || [];
+    var lastUser = null;
+    for (var i = msgs.length - 1; i >= 0; i--) { if (msgs[i].r !== 'ai') { lastUser = msgs[i]; break; } }
+    if (!lastUser || lastUser.__f) return;
+    if (!FACT_CUE.test(String(lastUser.c || ''))) return;
+    lastUser.__f = 1;
+    postJson(srvBase() + '/v1/chat/completions', {
+      model: 'xm-oss', stream: false,
+      messages: [
+        { role: 'system', content: 'استخرج من كلام المستخدم حقائق دائمة عنه بس: اسمه، شغله، دراسته، مدينته، اهتماماته، قراراته، تفضيلاته. رد بـJSON فقط بالشكل: {"facts":[{"k":"اسم مختصر","v":"القيمة"}]}. لو مفيش حقيقة دائمة رد {"facts":[]}. ممنوع تخترع أو تخمّن.' },
+        { role: 'user', content: String(lastUser.c || '').slice(0, 700) }
+      ]
+    }).then(function (r) {
+      var t = cleanText((r && r.text) || '');
+      var m = t.match(/\{[\s\S]*\}/);
+      if (!m) return;
+      var j = null;
+      try { j = JSON.parse(m[0]); } catch (e) { return; }
+      (j.facts || []).forEach(function (f) {
+        if (!f || !f.k || !f.v) return;
+        var k = String(f.k).replace(/\s+/g, ' ').slice(0, 24);
+        var v = String(f.v).replace(/\s+/g, ' ').slice(0, 140);
+        if (v.length < 2) return;
+        var hit = null;
+        for (var i2 = 0; i2 < FACTS.length; i2++) { if (FACTS[i2].k === k) { hit = FACTS[i2]; break; } }
+        if (hit) { if (hit.v !== v) { hit.v = v; hit.ts = Date.now(); } }
+        else FACTS.push({ id: uid(), k: k, v: v, ts: Date.now() });
+        if (/^اسم/.test(k) && !S.name) { S.name = v; save('xm.settings', S); }
+      });
+      if (FACTS.length > 40) FACTS = FACTS.slice(-40);
+      save('xm.facts', FACTS);
+      var mb = $('#mem-facts');
+      if (mb && !$('#sheet-mask').classList.contains('on')) return;
+      if (mb) renderFacts();
+    }).catch(function () {});
   }
 
   function historyForApi(limit) {
@@ -1331,6 +1501,8 @@
     if (displayText && displayText !== text) uExtra.full = text;
     /* the answer belongs to this conversation even if he walks away from it */
     var chat = ensureChat();
+    /* an image needs a vision model, whatever the tier says */
+    var tier = imgData ? 'xm-smart' : pickTier(text, curModel());
     pushMsg('user', displayText || text || (imgData ? 'اشرح الصورة دي' : ''), uExtra, chat);
     hideHero();
     var uNode = bubbleFor(cur.msgs[cur.msgs.length - 1]);
@@ -1340,7 +1512,22 @@
     $('#input').value = ''; autoGrow();
 
     busy = true; setSendState();
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
     var t0 = Date.now(), tFirst = 0;
+    /* a question he already asked gets its answer straight away */
+    var ck = imgData ? '' : cacheKeyFor(text, tier);
+    var cached = cacheGet(ck);
+    if (cached) {
+      setTimeout(function () {
+        var cm = pushMsg('ai', cached, { tFirst: 1 }, chat);
+        if (cm) cm.cached = 1;
+        if (cur === chat) { renderMsgs(); scrollDown(); if (S.tts) speak(cached); }
+        busy = false; setSendState();
+        save('xm.chats', CHATS);
+        maybeLearnFacts(chat);
+      }, 160);
+      return;
+    }
     var liveRows = null, liveQ = '', searchP = null;
     if (!imgData && needsWeb(text)) {
       liveQ = text.slice(0, 160);
@@ -1391,7 +1578,7 @@
       return msgsForApi;
     }).then(function (msgsForApi) {
     return chatCompleteRetry(msgsForApi, {
-      model: curModel(), onDelta: onDelta,
+      model: tier, onDelta: onDelta,
       streamedSome: function () { return !!liveText; },
       onRetry: function () {
         liveText = ''; if (mdTimer) { clearTimeout(mdTimer); mdTimer = null; }
@@ -1404,6 +1591,11 @@
     }).then(function (res) {
       var answer = cleanText((res && res.text) || liveText || '');
       if (!answer) answer = 'مفيش رد واضح من الخدمة. جرّب تسأل تاني.';
+      /* the picture reached the service but the service answered as if it never saw it */
+      if (imgData && answer.length < 220 &&
+          /(مفيش صورة|مافيش صورة|مش شايف صورة|مش شايف أي صورة|ماقدرش أشوف|مقدرش أشوف|أرسل الصورة|ابعت الصورة|no image|can'?t see)/i.test(answer)) {
+        answer = 'الصورة وصلت، بس خدمة قراءة الصور مش متاحة دلوقتي. جرّب تبعتها تاني بعد شوية، أو اكتب سؤالك عن الصورة وأنا أرد من الوصف.';
+      }
       clearTimeout(slowT);
       if (mdTimer) { clearTimeout(mdTimer); mdTimer = null; }
       if (typing.parentNode) typing.parentNode.removeChild(typing);
@@ -1411,9 +1603,16 @@
       progressHide();
       var am = pushMsg('ai', answer, tFirst ? { tFirst: tFirst } : null, chat);
       if (am) am.tFirst = tFirst || (Date.now() - t0);
-      chat.resumeAt = 0; chat.scroll = 0; save('xm.chats', CHATS);
+      chat.resumeAt = 0; chat.scroll = 0;
+      cachePut(ck, answer);
+      save('xm.chats', CHATS);
       if (cur === chat) { renderMsgs(); scrollDown(); if (S.tts) speak(answer); }
       else toastAction('الرد وصل في «' + (chat.title || 'محادثة') + '»', 'افتح', function () { openChat(chat.id); });
+      maybeLearnFacts(chat);
+      /* an answer that stops inside a code block is repaired once, quietly */
+      if (((answer.match(/```/g) || []).length) % 2 === 1 && answer.length > 80) {
+        repairAnswer(chat, answer);
+      }
       setTimeout(maybeSummarize, 400);
     }).catch(function (e) {
       clearTimeout(slowT);
@@ -1464,6 +1663,24 @@
     }).then(function () {
       busy = false; setSendState();
     });
+  }
+
+  /* one quiet pass when the answer stopped inside a code block */
+  function repairAnswer(chat, partial) {
+    var msgs = historyForApi(8).slice(1);
+    msgs.push({ role: 'assistant', content: partial });
+    msgs.push({ role: 'user', content: 'ردك اتقطع جوه الكود. كمّل من آخر سطر واقفل الـ``` من غير ما تعيد اللي كتبته.' });
+    postJson(srvBase() + '/v1/chat/completions', { model: 'xm-smart', messages: msgs, stream: false })
+      .then(function (r) {
+        var extra = cleanText((r && r.text) || '');
+        if (!extra || extra.length < 4) return;
+        var last = null;
+        for (var i = chat.msgs.length - 1; i >= 0; i--) { if (chat.msgs[i].r === 'ai') { last = chat.msgs[i]; break; } }
+        if (!last) return;
+        last.c = partial + '\n' + extra;
+        save('xm.chats', CHATS);
+        if (cur === chat) { renderMsgs(); scrollDown(); }
+      }).catch(function () {});
   }
 
   function setSendState() {
@@ -2079,7 +2296,38 @@
       b.classList.toggle('on', Math.abs(Number(b.getAttribute('data-rate')) - r) < 0.01);
     });
   }
+  function renderFacts() {
+    var box = $('#mem-facts'); if (!box) return;
+    box.innerHTML = '';
+    if (!FACTS.length) {
+      box.innerHTML = '<div class="empty">لسه مفيش حاجة. لما تقولي حاجة عن نفسك (اسمك، شغلك، اهتماماتك) هفتكرها لوحدي.</div>';
+      return;
+    }
+    FACTS.slice().reverse().forEach(function (f) {
+      var d = document.createElement('div');
+      d.className = 'fact';
+      var t = document.createElement('div'); t.className = 'fact-t';
+      var k = document.createElement('b'); k.textContent = f.k;
+      var v = document.createElement('span'); v.textContent = f.v;
+      t.appendChild(k); t.appendChild(v);
+      var del = document.createElement('button');
+      del.className = 'x';
+      setIco(del, ICO.x, 'امسح');
+      del.onclick = function () {
+        var gone = f, at = FACTS.indexOf(f);
+        FACTS = FACTS.filter(function (x) { return x.id !== f.id; });
+        save('xm.facts', FACTS); renderFacts();
+        toastAction('اتمسحت من الذاكرة', 'رجّع', function () {
+          FACTS.splice(Math.max(0, at), 0, gone); save('xm.facts', FACTS); renderFacts();
+        });
+      };
+      d.appendChild(t); d.appendChild(del);
+      box.appendChild(d);
+    });
+  }
+
   function renderMemory() {
+    renderFacts();
     var box = $('#mem-body'); if (!box) return;
     var c = ensureChat();
     var sum = (c && c.sum) ? String(c.sum).trim() : '';
@@ -2468,6 +2716,8 @@
     showPreview: showPreview, setImgMode: setImgMode,
     renderChats: renderChats, openChat: openChat, regenerate: regenerate,
     shareText: shareText, imageRequest: imageRequest,
+    tier: function (t) { return { score: questionScore(t), tier: pickTier(t, 'xm-auto') }; },
+    facts: function () { return FACTS; },
     state2: function () { return { cur: cur, pending: PENDING_IMGS.length }; }
   };
 })();

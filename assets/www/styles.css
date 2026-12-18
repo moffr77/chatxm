@@ -1181,3 +1181,183 @@ html[data-theme="light"] .toast {
 /* header buttons keep an edge on the light theme */
 html[data-theme="light"] .hbtn { background: var(--surface); border-color: var(--line); color: var(--text); }
 html[data-theme="light"] .hbtn:active { background: var(--surface-2); }
+
+/* what the assistant remembers about him */
+.mem-sub { font-size: 12.5px; font-weight: 700; color: var(--text-3); margin: 14px 2px 6px; letter-spacing: .2px; }
+.mem-facts { display: flex; flex-direction: column; gap: 8px; }
+.fact {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 14px; padding: 10px 12px;
+}
+.fact .fact-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fact .fact-t b { font-size: 12.5px; color: var(--gold); font-weight: 700; }
+.fact .fact-t span { font-size: 14px; color: var(--text); line-height: 1.6; }
+.fact .x { padding: 0 8px; }
+
+/* =========================================================
+   1.23 — black & gold, glass, real cards
+   ========================================================= */
+html[data-theme="dark"] {
+  --bg: #06060a;
+  --bg-soft: #0a0a11;
+  --surface: #0f0f16;
+  --surface-2: #17171f;
+  --line: #262631;
+  --text: #f8f5ec;
+  --text-2: #aba69a;
+  --text-3: #787369;
+  --accent: #d9b45b;
+  --accent-2: #b8860b;
+  --accent-ink: #14100a;
+  --gold: #e8c97a;
+  --blue: #7aa2f7;
+  --glow: rgba(217, 180, 91, .30);
+  --bubble-me: #241d0f;
+  --bubble-me-text: #f7efdc;
+  --bubble-ai: rgba(255, 255, 255, .035);
+  --bubble-ai-text: #f4f1e8;
+  --scrim: rgba(0, 0, 0, .62);
+  --page-glow: radial-gradient(120% 52% at 50% -10%, rgba(217, 180, 91, .16), rgba(6, 6, 10, 0) 68%);
+  --glass: rgba(18, 18, 25, .72);
+  --glass-line: rgba(255, 255, 255, .07);
+}
+html[data-theme="light"] {
+  --bg: #faf7f0;
+  --bg-soft: #f4efe3;
+  --surface: #ffffff;
+  --surface-2: #f3eee1;
+  --line: #e7dfcd;
+  --text: #1b1811;
+  --text-2: #5f594c;
+  --text-3: #8c8577;
+  --accent: #a97f1f;
+  --accent-2: #8a6410;
+  --accent-ink: #ffffff;
+  --gold: #8a6410;
+  --glow: rgba(169, 127, 31, .22);
+  --bubble-me: #f6ecd2;
+  --bubble-me-text: #2b2109;
+  --bubble-ai: #ffffff;
+  --bubble-ai-text: #1b1811;
+  --scrim: rgba(28, 22, 10, .28);
+  --page-glow: radial-gradient(120% 52% at 50% -10%, rgba(217, 180, 91, .22), rgba(250, 247, 240, 0) 70%);
+  --glass: rgba(255, 255, 255, .78);
+  --glass-line: rgba(120, 96, 40, .12);
+}
+
+/* the header floats on glass */
+.chat-header {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid var(--glass-line);
+}
+.brand-name { color: var(--text); letter-spacing: .4px; }
+.brand-name i { color: var(--accent); font-style: normal; }
+
+/* the answer sits on a card, the question on gold */
+.msg.ai .bubble {
+  background: var(--bubble-ai);
+  border: 1px solid var(--glass-line);
+  border-radius: 18px;
+  padding: 12px 14px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .02) inset;
+}
+html[data-theme="dark"] .msg.ai .bubble { backdrop-filter: blur(6px); }
+.msg.me .bubble {
+  background: linear-gradient(160deg, rgba(217, 180, 91, .22), rgba(184, 134, 11, .12));
+  border: 1px solid rgba(217, 180, 91, .30);
+  color: var(--bubble-me-text);
+}
+html[data-theme="light"] .msg.me .bubble {
+  background: linear-gradient(160deg, #fbf1d6, #f2e3c0);
+  border-color: #e6d3a4;
+}
+.msg.me .bubble.long { -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%); mask-image: linear-gradient(to bottom, #000 62%, transparent 100%); }
+
+/* code blocks */
+.bubble pre {
+  position: relative;
+  background: rgba(0, 0, 0, .45);
+  border: 1px solid var(--glass-line);
+  border-inline-start: 2px solid var(--accent);
+  border-radius: 14px;
+  padding: 14px 14px 12px;
+  margin: 10px 0;
+  overflow-x: auto;
+  direction: ltr;
+  text-align: left;
+}
+html[data-theme="light"] .bubble pre { background: #14141a; }
+.bubble pre code { font-size: 13px; line-height: 1.65; }
+.code-copy {
+  position: absolute; top: 6px; inset-inline-end: 6px;
+  display: inline-flex; align-items: center; gap: 4px;
+  min-height: 28px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(20, 20, 26, .86); color: #f4f1e8;
+  font: inherit; font-size: 11.5px; font-weight: 700;
+}
+.code-copy svg { width: 12px; height: 12px; }
+.code-copy:active { transform: scale(.97); }
+
+/* tables */
+.tbl-wrap { overflow-x: auto; margin: 10px 0; border-radius: 14px; border: 1px solid var(--glass-line); }
+.bubble table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.bubble th, .bubble td { padding: 8px 11px; text-align: start; border-bottom: 1px solid var(--glass-line); }
+.bubble th { background: rgba(217, 180, 91, .12); color: var(--text); font-weight: 700; white-space: nowrap; }
+.bubble tr:last-child td { border-bottom: 0; }
+
+/* maths */
+.math { font-family: "PlexArabic", Georgia, serif; padding: 0 2px; direction: ltr; unicode-bidi: isolate; display: inline-block; }
+.math sup { font-size: .72em; vertical-align: super; }
+.math sub { font-size: .72em; vertical-align: sub; }
+.math .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; font-size: .92em; line-height: 1.1; padding: 0 3px; }
+.math .frac i { font-style: normal; border-bottom: 1px solid currentColor; padding: 0 3px; }
+.math .frac i:last-child { border-bottom: 0; }
+
+/* gold send button */
+.pill-main { background: linear-gradient(160deg, #e8c97a, #c9a227); color: #1a1408; box-shadow: 0 4px 18px rgba(217, 180, 91, .28); }
+.pill-main svg { color: #1a1408; }
+.pill-main .lbl { color: #1a1408; }
+.pill-main.dim { opacity: .45; box-shadow: none; }
+.pill-main.stop { background: linear-gradient(160deg, #e5484d, #c0282d); box-shadow: 0 4px 16px rgba(229, 72, 77, .4); }
+.pill-main.stop svg, .pill-main.stop .lbl { color: #fff; }
+
+/* starter chips read as gold hints */
+.ce-chip { background: rgba(217, 180, 91, .07); border-color: rgba(217, 180, 91, .26); color: var(--text); }
+.ce-chip:active { border-color: var(--accent); color: var(--accent); }
+.ce-chip svg { color: var(--accent); }
+
+/* the empty screen */
+.ce-t { color: var(--text); }
+.ce-s { color: var(--text-2); }
+.ce-mark { filter: drop-shadow(0 8px 28px rgba(217, 180, 91, .28)); }
+
+/* sheet glass */
+.sheet {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(140%);
+  border-top: 1px solid rgba(217, 180, 91, .22);
+}
+.menu-item span { color: var(--text); }
+.menu-item svg { color: var(--accent); }
+.model-pill { background: rgba(217, 180, 91, .08); border-color: rgba(217, 180, 91, .26); color: var(--gold); }
+.model-pill svg { color: var(--accent); }
+.msg-tools .mini { border-color: var(--glass-line); color: var(--text-2); }
+.msg-meta { color: var(--gold); opacity: .75; }
+
+/* the mark carries the gold identity inside the app */
+.brand-mark, .ce-mark, .splash-mark img, .about-brand img {
+  filter: hue-rotate(150deg) saturate(1.25) brightness(1.05);
+}
+
+/* wide screens (tablets, foldables): keep the conversation readable */
+@media (min-width: 620px) {
+  .msgs, .composer-wrap, .jump-bar { max-width: 760px; margin-inline: auto; width: 100%; }
+  .chat-header { padding-inline: max(14px, calc((100% - 760px) / 2)); }
+  .sheet { max-width: 760px; margin-inline: auto; }
+  .msg.me .bubble, .msg.ai .bubble { max-width: 86%; }
+}

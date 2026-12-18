@@ -33,6 +33,34 @@ this repo — they live in the vault ("chatxm keystore") and in Drive.
 
 Bump `android:versionCode` / `android:versionName` in `AndroidManifest.xml` before a release.
 
+## What changed in 1.23 (18 Dec 2026)
+
+**Smarter**
+- New persona prompt: Egyptian, answers in his own language and dialect, answer first, no apologies,
+  never calls itself "an AI assistant", never invents numbers or sources.
+- Understands how he writes: typos, no diacritics, no punctuation, 3 questions in one line (answers
+  all of them in order), and incomplete follow-ups ("والفرق؟") that lean on the previous message.
+- **Tier routing**: `questionScore()` scores length, code, maths, depth cues and multiple questions;
+  `pickTier()` sends simple asks to `xm-oss`, medium to `xm-smart`, hard ones to `xm-pro`. New chats
+  default to «تلقائي»; picking a tier by hand still wins. The worker maps the tier to a different
+  provider chain (`xm-pro` starts at Gemini), so this is both a quality and a quota decision.
+- Wider live-search cues (prices, dates, releases, "who is"), sources still required in the answer.
+- One quiet repair pass when an answer stops inside an open code block.
+
+**Memory**
+- Three layers: last N messages, a rolling summary (already there), and a **facts store** (`xm.facts`):
+  when he says something durable about himself the app extracts `{k,v}` pairs with a cheap call and
+  injects them into every new conversation. Visible and deletable in «ذاكرة المساعد».
+- **Answer cache** (`xm.cache`, 7 days, 60 entries) for repeated timeless questions — the free quota
+  goes further and repeats come back instantly. Live/time-sensitive questions are never cached.
+
+**Look**
+- Black & gold: deep black canvas, gold accent, glass header and sheets, gold send button, gold brand
+  mark (CSS hue filter — the launcher icon is still his purple one).
+- Answers sit on glass cards; his messages on a gold gradient; markdown now renders **tables**, light
+  **maths** (`$x^2$`, `\frac{a}{b}`) and every code block carries its own copy button.
+- A soft 8ms vibration when a message leaves (WebView `navigator.vibrate`).
+
 ## What changed in 1.22 (quality pass, 18 Dec 2026)
 
 Tested headlessly as a user would use it (first message, reply, error, offline, long message,
