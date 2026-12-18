@@ -14,7 +14,7 @@ await p.screenshot({path:'/tmp/final/i01-empty-dark.png'});
 await p.evaluate(()=>window.__xm.send('وريني كل حاجة'));
 await sleep(2500);
 await p.screenshot({path:'/tmp/final/i02-rich-dark.png'});
-const info=await p.evaluate(()=>({table:document.querySelectorAll('.bubble table').length, pre:document.querySelectorAll('.bubble pre').length, copy:document.querySelectorAll('.code-copy').length, math:document.querySelectorAll('.math').length, sup:document.querySelectorAll('.math sup').length}));
+const info=await p.evaluate(()=>({table:document.querySelectorAll('.bubble table').length, flat:document.querySelectorAll('.tbl-flat-row').length, pre:document.querySelectorAll('.bubble pre').length, copy:document.querySelectorAll('.code-copy').length, math:document.querySelectorAll('.math').length, sup:document.querySelectorAll('.math sup').length}));
 await p.evaluate(()=>{document.querySelector('#btn-menu').click();});
 await sleep(400);
 await p.evaluate(()=>document.querySelector('.menu-item[data-act="theme"]').click());

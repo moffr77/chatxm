@@ -324,31 +324,70 @@
     });
     s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
     s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
-    s = s.replace(/(^|\n)###\s*(.+)/g, '$1<b>$2</b>');
-    s = s.replace(/(^|\n)##\s*(.+)/g, '$1<b>$2</b>');
-    s = s.replace(/(^|\n)#\s*(.+)/g, '$1<b>$2</b>');
+    /* italics: *text* and _text_ — the asterisk often sits directly against Arabic letters */
+    s = s.replace(/(^|[^*])\*([^*\n]{1,120})\*(?!\*)/g, '$1<em>$2</em>');
+    s = s.replace(/(^|[^A-Za-z0-9_])_(?![A-Za-z0-9_])([^_\n]{1,120})_(?![A-Za-z0-9_])/g, '$1<em>$2</em>');
+    s = s.replace(/(^|\n)###\s*(.+)/g, '$1\u0000H3\u0000$2');
+    s = s.replace(/(^|\n)##\s*(.+)/g, '$1\u0000H2\u0000$2');
+    s = s.replace(/(^|\n)#\s*(.+)/g, '$1\u0000H1\u0000$2');
     s = s.replace(/(^|\n)[-*]\s+/g, '$1• ');
     /* pipe tables become real tables */
     s = s.replace(/(^|\n)(\|[^\n]*\|)(\n\|[ :|\-]+\|)((?:\n\|[^\n]*\|)*)/g, function (m, pre, head, sep, body) {
       var cells = function (row) {
         return row.replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); });
       };
-      var out = '<div class="tbl-wrap"><table><thead><tr>';
-      cells(head).forEach(function (c) { out += '<th>' + c + '</th>'; });
-      out += '</tr></thead><tbody>';
+      /* a chat bubble has no business rendering a grid: flatten every row to one
+         aligned text line, cells joined with a dot separator */
+      var lines = [];
+      var headCells = cells(head);
+      var headLine = headCells.join(' · ');
+      if (headLine.replace(/[\s·]/g, '')) lines.push(headLine);
       (body || '').split('\n').forEach(function (row) {
         if (!row.trim()) return;
-        out += '<tr>';
-        cells(row).forEach(function (c) { out += '<td>' + c + '</td>'; });
-        out += '</tr>';
+        var line = cells(row).join(' · ');
+        if (line.replace(/[\s·]/g, '')) lines.push(line);
       });
-      out += '</tbody></table></div>';
-      return pre + out;
+      var out = '<div class="tbl-flat">' + lines.map(function (l, i) {
+        return '<div class="tbl-flat-row' + (i === 0 ? ' tbl-flat-head' : '') + '">' + l + '</div>';
+      }).join('') + '</div>';
+      blocks.push(out);
+      return pre + '\u0000B' + (blocks.length - 1) + '\u0000';
     });
     /* light maths: $x^2$, \frac{a}{b}, subscripts */
     s = s.replace(/\$([^$\n]{1,90})\$/g, function (m, e) {
       return '<span class="math">' + mathHtml(e) + '</span>';
     });
+    /* line structure -> real blocks (headings, lists, paragraphs) */
+    (function blockify() {
+      var lines = s.split('\n');
+      var html = '', buf = [], list = null;
+      var flushP = function () { if (buf.length) { html += '<p>' + buf.join('<br>') + '</p>'; buf = []; } };
+      var closeList = function () { if (list) { html += '</' + list + '>'; list = null; } };
+      for (var i = 0; i < lines.length; i++) {
+        var t = lines[i].trim();
+        if (!t) { flushP(); closeList(); continue; }
+        var ph = t.match(/^\u0000B(\d+)\u0000$/);
+        if (ph) { flushP(); closeList(); html += blocks[+ph[1]] || ''; continue; }
+        if (/^•\s+/.test(t)) {
+          flushP();
+          if (list !== 'ul') { closeList(); html += '<ul>'; list = 'ul'; }
+          html += '<li>' + t.replace(/^•\s+/, '') + '</li>';
+          continue;
+        }
+        if (/^\d+[.)]\s+/.test(t)) {
+          flushP();
+          if (list !== 'ol') { closeList(); html += '<ol>'; list = 'ol'; }
+          html += '<li>' + t.replace(/^\d+[.)]\s+/, '') + '</li>';
+          continue;
+        }
+        var hd = t.match(/^\u0000H([123])\u0000(.{1,90})$/);
+        if (hd) { flushP(); closeList(); html += '<div class="md-h md-h' + hd[1] + '">' + hd[2] + '</div>'; continue; }
+        closeList();
+        buf.push(t);
+      }
+      flushP(); closeList();
+      s = html || s;
+    })();
     var links = [];
     s = s.replace(/\[([^\]\n]{1,120})\]\((https?:\/\/[^)\s]+)\)/g, function (m, label, url) {
       links.push('<a href="' + url + '" target="_blank">' + label + '</a>');
@@ -745,7 +784,7 @@
   }
   function aiBubble(text, noTools) {
     var d = document.createElement('div'); d.className = 'msg ai';
-    var b = document.createElement('div'); b.className = 'bubble'; b.innerHTML = md(text);
+    var b = document.createElement('div'); b.className = 'bubble'; b.innerHTML = '<div class="md">' + md(text) + '</div>';
     d.appendChild(b);
     if (!noTools) {
       var t = document.createElement('div'); t.className = 'msg-tools';
@@ -866,8 +905,11 @@
   function syncJumps() {
     var b = $('#msgs'); if (!b) return;
     var c = ensureChat();
-    var showBottom = !nearBottom();
-    var showStart = (b.scrollTop > 240 || (!SHOW_ALL[c.id] && c.msgs.length > MSG_CAP));
+    /* one pill at a time, and only when it would actually move you somewhere */
+    var atBottom = nearBottom();
+    var hasUp = (b.scrollTop > 240 || (!SHOW_ALL[c.id] && c.msgs.length > MSG_CAP));
+    var showBottom = !atBottom;
+    var showStart = atBottom && hasUp;
     var btn = $('#to-bottom'); if (btn) btn.hidden = !showBottom;
     var st = $('#to-start'); if (st) st.hidden = !showStart;
     var bar = $('#jump-bar'); if (bar) bar.hidden = !(showBottom || showStart);
@@ -951,6 +993,7 @@
     list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h11M8 12h11M8 17h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="4.6" cy="7" r="1.3" fill="currentColor"/><circle cx="4.6" cy="12" r="1.3" fill="currentColor"/><circle cx="4.6" cy="17" r="1.3" fill="currentColor"/></svg>',
     pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-.6 5 3 3v1.6H6.6V12l3-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 13.6V20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
     more: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18" cy="12" r="1.7" fill="currentColor"/></svg>',
+    photo: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="9" cy="9.5" r="1.6" fill="currentColor"/><path d="M4.5 17l4.6-4.3 3.2 2.8 2.6-2.2 4.6 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
     bk: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M8 10l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 17.5v2h14v-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>'
   };
   function setIco(btn, svg, label) { btn.innerHTML = svg + '<span>' + label + '</span>'; }
@@ -1549,7 +1592,7 @@
     function paintMarkdown() {
       if (!liveBox) return;
       var b = liveBox.firstChild;
-      if (b) b.innerHTML = md(liveText);
+      if (b) b.innerHTML = '<div class="md">' + md(liveText) + '</div>';
       mdAt = Date.now();
     }
     function onDelta(piece) {
@@ -2566,8 +2609,14 @@
 
     var imgBtn = $('#btn-img');
     if (imgBtn) imgBtn.onclick = function () {
-      setImgMode(!IMG_MODE);
-      if (IMG_MODE) { toast('اوصف الصورة وأنا أعملهالك'); var t = $('#input'); if (t) t.focus(); }
+      /* a photo icon means two things here: attach a photo, or describe one to make */
+      actionSheet('الصورة', [
+        { label: 'صورة من الجهاز', icon: ICO.photo, fn: function () { var ii = $('#img-input'); if (ii) ii.click(); } },
+        { label: IMG_MODE ? 'إلغاء وضع وصف الصورة' : 'اوصف صورة وأنا أعملهالك', icon: ICO.star, fn: function () {
+          setImgMode(!IMG_MODE);
+          if (IMG_MODE) { toast('اوصف الصورة وأنا أعملهالك'); var t = $('#input'); if (t) t.focus(); }
+        } }
+      ]);
     };
     var imx = $('#imgmode-x');
     if (imx) imx.onclick = function () { setImgMode(false); };
