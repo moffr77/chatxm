@@ -299,6 +299,7 @@
   function cleanText(s) {
     s = String(s == null ? '' : s);
     if (looksBinary(s)) return '';
+    s = s.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
     return s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFD]/g, '');
   }
   function decodeUtf8(buf) {
@@ -468,8 +469,17 @@
     clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('on'); }, ms || 2400);
   }
   /* every number he reads is written in Arabic-Indic digits */
-  var AR_D = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
-  function toAr(v) { return String(v == null ? '' : v).replace(/[0-9]/g, function (d) { return AR_D[+d]; }); }
+  /* numbers the user reads are Latin 0-9 with a comma for thousands:
+     the Arabic-Indic zero is a dot, so 100 and 10 can look alike at small sizes. */
+  function toAr(v) {
+    var s = String(v == null ? '' : v).trim();
+    if (!/^-?\d+(\.\d+)?$/.test(s)) return s;
+    var neg = s.charAt(0) === '-';
+    if (neg) s = s.slice(1);
+    var parts = s.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + parts.join('.');
+  }
   /* Arabic counts read wrong with a bare number: "من 5 دقيقة" */
   function plural(n, one, two, few) {
     if (n === 1) return one;
@@ -1269,7 +1279,7 @@
     var prevSum = String(c.sum || '').trim();
     var sumMsgs = [{
       role: 'system',
-      content: 'لخّص المحادثة دي بالعامية المصرية في ٦ لـ١٠ سطور: مين المستخدم، إيه اللي اتكلمتوا فيه، أي قرارات أو تفضيلات، وأي حاجة لسه مفتوحة. ' +
+      content: 'لخّص المحادثة دي بالعامية المصرية في 6 لـ10 سطور: مين المستخدم، إيه اللي اتكلمتوا فيه، أي قرارات أو تفضيلات، وأي حاجة لسه مفتوحة. ' +
         'مهم جدًا: أي اسم أو رقم أو تاريخ أو معلومة قالها عن نفسه اكتبها زي ما هي بالحرف ومتعمّمهاش ومتسيبهاش — التفاصيل دي هي اللي هتفضل بعد ما الكلام القديم يتشال. ' +
         'من غير مقدمات ولا عناوين.'
     }];
