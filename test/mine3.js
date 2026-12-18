@@ -69,15 +69,14 @@ const R={};
   await p.screenshot({path:S+'/c03-settings.png'});
   await p.close();
 }
-// 5 local model
+// 5 model picker must be gone from the UI (routing is automatic)
 {
   const p=await mk(b);
-  await p.evaluate(()=>document.querySelector('#btn-model').click());
-  await sleep(400);
-  await p.screenshot({path:S+'/c04-model.png'});
-  await p.evaluate(()=>document.querySelector('.model-row[data-model="local"]').click());
-  await sleep(400);
-  R.local=await p.evaluate(()=>({lbl:document.querySelector('#model-lbl').textContent,toast:document.querySelector('#toast').textContent}));
+  R.local=await p.evaluate(()=>({
+    pill:!!document.querySelector('#btn-model'),
+    sheet:!!document.querySelector('.sheet-view[data-view="model"]'),
+    modelRows:document.querySelectorAll('.model-row').length
+  }));
   await p.close();
 }
 // 6 error + long message + toast look

@@ -367,7 +367,7 @@
   }
   function mathHtml(e) {
     return String(e)
-      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '<span class="frac"><i>$1</i><i>$2</i></span>')
+      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '$1/$2')
       .replace(/\\sqrt\{([^{}]*)\}/g, '√<span class="rad">$1</span>')
       .replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
       .replace(/\^(\w)/g, '<sup>$1</sup>')
@@ -853,8 +853,7 @@
     el.dataset.i = i;
     if (m.tFirst && m.tFirst < 60000) {
       var sp = document.createElement('div'); sp.className = 'msg-meta';
-      sp.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 9-12h-6z" fill="currentColor"/></svg>' +
-        '<span>أول رد في ' + toAr((m.tFirst / 1000).toFixed(1)) + ' ث</span>';
+      sp.innerHTML = '<span>ردّ في ' + toAr(Math.max(1, Math.round(m.tFirst / 1000))) + ' ث</span>';
       el.appendChild(sp);
     }
     return el;

@@ -81,13 +81,6 @@
     </div>
 
     <div class="composer-wrap">
-      <div class="model-bar">
-        <button class="btn model-pill" id="btn-model" aria-label="اختار النموذج">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          <span id="model-lbl">سريع</span>
-          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-      </div>
       <div class="imgmode" id="imgmode" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.5V6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="9" cy="9.5" r="1.6" fill="currentColor"/><path d="M4.5 17l4.6-4.3 3.2 2.8 2.6-2.2 4.6 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
         <span>وضع الصور: اوصف اللي عايزه</span>
@@ -209,18 +202,6 @@
         </div>
         <input id="chat-search" class="sheet-search" type="search" placeholder="ابحث في المحادثات" aria-label="ابحث في المحادثات">
         <div id="chat-list" class="list"></div>
-      </div>
-
-      <div class="sheet-view" data-view="model">
-        <div class="sheet-head">
-          <button class="btn sheet-back" data-close-sheet="1" aria-label="اقفل">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>اقفل</span>
-          </button>
-          <span>النموذج</span>
-        </div>
-        <div class="model-hint">كل محادثة بتفضل على النموذج اللي تختاره ليها، والاختيار محفوظ.</div>
-        <div id="model-list" class="model-list"></div>
       </div>
 
       <div class="sheet-view" data-view="memory">
