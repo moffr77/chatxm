@@ -14,7 +14,7 @@ jobs:
         run: |
           python3 -c "import json,os,urllib.request;req=urllib.request.Request('https://api.github.com/repos/moffr77/chatxm/releases/latest',headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'});r=json.load(urllib.request.urlopen(req));print([a['browser_download_url'] for a in r['assets'] if a['name'].endswith('source.zip')][0])" > /tmp/u
           curl -sSL -H "Authorization: Bearer $GH_TOKEN" -o /tmp/src.zip "$(cat /tmp/u)"
-          unzip -o -q /tmp/src.zip -d .
+          unzip -o -q /tmp/src.zip -d . -x '.github/*'
           rm -f /tmp/src.zip
       - name: commit
         run: |
