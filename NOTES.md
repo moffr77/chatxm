@@ -108,6 +108,21 @@ copy, new chat, files, images, search, backup), then fixed:
   parks that service for 5 minutes so the main service is used without a wasted round trip.
 - Nothing visible changed on any screen.
 
+## What changed in 1.30
+
+- Splash no longer blocks: the app is interactive in ~150 ms, so the brand beat was cut from
+  1100 ms to 620 ms, and a tap on the splash enters the chat immediately (measured: chat active
+  at 814 ms cold, 221 ms with a tap, was 1284 ms).
+- `__bold__` renders as bold, matching the `_italic_` support.
+- Numbers the user reads are Latin 0-9 with a comma for thousands (`toAr` formats instead of
+  converting to Arabic-Indic), and `cleanText` converts any Arabic-Indic digit a model returns.
+  `test/digits.js` reads `document.body.innerText` on the chat plus every sheet and fails on any
+  character in `[\u0660-\u0669]`.
+- Round of measurements on this build: cold start 148 ms to `load`, 400-message chat renders in
+  84 ms (7087 nodes), 80-message window on every conversation, sheets open in ~15 ms, 60 sends in
+  a row leave the heap flat at 10 MB with no console errors, and the dead-button sweep over all
+  eight screens finds nothing.
+
 ## Signing — important
 
 **1.22 is signed with a new key. This is the key from here on.**
@@ -140,15 +155,15 @@ Consequences for the phone:
 
 ## Open items
 
-- Source on `main` was left at 1.20 for a while (the first sync after publishing 1.21 ran before
-  GitHub's `/releases/latest` cache caught up and failed); it is being brought to 1.21.
 - The local-model download has never been run on a real device (no emulator available here): the
   algorithm was verified separately against a real redirecting URL, but the on-device path is
   untested.
 - `/v1/search` returns headlines and links only; the snippets are generic, so the model cannot quote
   numbers from them — it answers from the titles and points at the sources.
 - Repo publishing is manual through the GitHub web UI (no token is available to the agent), so each
-  release is a short browser session followed by the `sync source` workflow.
+  release is a short browser session followed by the `sync source` workflow. The workflow now
+  authenticates its release lookup (the anonymous call hit GitHub's rate limit) and refuses to take
+  `.github/*` out of the source zip, because the Actions token may not push workflow files.
 
 ## Testing
 

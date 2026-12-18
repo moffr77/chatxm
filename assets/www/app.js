@@ -325,6 +325,8 @@
     });
     s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
     s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+    /* __bold__ reads as bold too, and it has to be taken before the single-underscore italic */
+    s = s.replace(/(^|[^A-Za-z0-9_])__([^_\n]{1,160})__(?![A-Za-z0-9_])/g, '$1<b>$2</b>');
     /* italics: *text* and _text_ — the asterisk often sits directly against Arabic letters */
     s = s.replace(/(^|[^*])\*([^*\n]{1,120})\*(?!\*)/g, '$1<em>$2</em>');
     s = s.replace(/(^|[^A-Za-z0-9_])_(?![A-Za-z0-9_])([^_\n]{1,120})_(?![A-Za-z0-9_])/g, '$1<em>$2</em>');
@@ -2750,11 +2752,18 @@
       });
     });
 
-    setTimeout(function () {
+    /* the app is interactive in about 150 ms; the splash is a brand beat, not a loading
+       screen, so it lasts one short beat and a tap skips it outright */
+    var entered = false;
+    var enter = function () {
+      if (entered) return; entered = true;
       route('chat');
       var i = $('#input'); if (i && window.innerWidth > 480) i.focus();
       warmConnection();
-    }, 1100);
+    };
+    setTimeout(enter, 620);
+    var sp = $('#scr-splash');
+    if (sp) { sp.addEventListener('pointerdown', enter); sp.addEventListener('click', enter); }
 
     ensureChat();
     renderMsgs();
