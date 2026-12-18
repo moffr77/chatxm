@@ -1253,23 +1253,37 @@
     if (c.sumAt && (c.msgs.length - c.sumAt) < 10) return;
     if (c.summing) return;
     var upto = c.msgs.length - 6;
-    var slice = c.msgs.slice(Math.max(0, upto - 30), upto);
+    var slice = c.msgs.slice(Math.max(0, upto - 40), upto);
     if (!slice.length) return;
-    var txt = slice.map(function (m) {
-      return (m.r === 'ai' ? 'المساعد: ' : 'المستخدم: ') + String(m.c || '').replace(/\s+/g, ' ').slice(0, 240);
-    }).join('\n');
+    var line = function (m) {
+      return (m.r === 'ai' ? 'المساعد: ' : 'المستخدم: ') + String(m.c || '').replace(/\s+/g, ' ').slice(0, 300);
+    };
+    var txt = slice.map(line).join('\n');
+    /* the very first summary of a long chat would otherwise never see how it started */
+    if (!c.sum && c.msgs.length > slice.length + 6) {
+      txt = c.msgs.slice(0, 6).map(line).join('\n') + '\n…\n' + txt;
+    }
+    /* the summary is the only thing that survives the window, so it has to keep names,
+       numbers and dates word for word, and it has to carry the previous summary forward
+       instead of replacing what it knew */
+    var prevSum = String(c.sum || '').trim();
+    var sumMsgs = [{
+      role: 'system',
+      content: 'لخّص المحادثة دي بالعامية المصرية في ٦ لـ١٠ سطور: مين المستخدم، إيه اللي اتكلمتوا فيه، أي قرارات أو تفضيلات، وأي حاجة لسه مفتوحة. ' +
+        'مهم جدًا: أي اسم أو رقم أو تاريخ أو معلومة قالها عن نفسه اكتبها زي ما هي بالحرف ومتعمّمهاش ومتسيبهاش — التفاصيل دي هي اللي هتفضل بعد ما الكلام القديم يتشال. ' +
+        'من غير مقدمات ولا عناوين.'
+    }];
+    if (prevSum) sumMsgs.push({ role: 'user', content: 'الملخص القديم للمحادثة (أي معلومة فيه لازم تفضل موجودة في الملخص الجديد):\n' + prevSum });
+    sumMsgs.push({ role: 'user', content: txt });
     c.summing = true;
     postJson(srvBase() + '/v1/chat/completions', {
       model: 'xm-smart', stream: false,
-      messages: [
-        { role: 'system', content: 'لخّص المحادثة دي في ٦ سطور بالعامية المصرية: مين المستخدم، إيه اللي اتكلمتوا فيه، أي قرارات أو تفضيلات أو معلومات قالها عن نفسه، وأي حاجة لسه مفتوحة. من غير مقدمات ولا عناوين.' },
-        { role: 'user', content: txt }
-      ]
+      messages: sumMsgs
     }).then(function (res) {
       c.summing = false;
       var t = cleanText((res && res.text) || '');
       if (!t || t.length < 20) return;
-      c.sum = t.slice(0, 1400);
+      c.sum = t.slice(0, 1800);
       c.sumAt = upto;
       save('xm.chats', CHATS);
     }).catch(function (e) {
