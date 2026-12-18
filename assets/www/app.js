@@ -606,8 +606,13 @@
 
   function callPoll(messages, opts) {
     if (POLL_DOWN > Date.now()) return Promise.reject(providerError(0, 'free service cooling down'));
+    /* the public backup gets the conversation and nothing else: no persona, no remembered
+       facts, no name, no saved summary, no digest of older turns. It may answer worse —
+       that is the right trade for a path that is already the degraded one. */
+    var lean = (messages || []).filter(function (m) { return m && (m.role === 'user' || m.role === 'assistant'); }).slice(-8);
+    lean = [{ role: 'system', content: 'أنت مساعد عربي مفيد. رد باختصار وبنفس لغة المستخدم.' }].concat(lean);
     var body = function (m) {
-      return { model: m, messages: trimForFree(messages), stream: false, referrer: 'chatxm', temperature: 0.7 };
+      return { model: m, messages: trimForFree(lean), stream: false, referrer: 'chatxm', temperature: 0.7 };
     };
     return postJson(POLL_URL, body('openai-fast')).catch(function (e) {
       var st = (e && e.status) || 0;
@@ -890,11 +895,6 @@
     }
     var el = aiBubble(m.c);
     el.dataset.i = i;
-    if (m.tFirst && m.tFirst < 60000) {
-      var sp = document.createElement('div'); sp.className = 'msg-meta';
-      sp.innerHTML = '<span>ردّ في ' + toAr(Math.max(1, Math.round(m.tFirst / 1000))) + ' ث</span>';
-      el.appendChild(sp);
-    }
     return el;
   }
   function scrollDown() { var b = $('#msgs'); if (b) b.scrollTop = b.scrollHeight; }

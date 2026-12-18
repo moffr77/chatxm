@@ -198,7 +198,7 @@ body { transition: background .22s ease, color .22s ease; }
 
 .msg { display: flex; flex-direction: column; max-width: 100%; }
 .msg.me { align-items: flex-end; }
-.msg.ai { align-items: stretch; }
+.msg.ai { align-items: flex-start; }
 
 .bubble {
   font-size: 16px;
@@ -270,6 +270,8 @@ body { transition: background .22s ease, color .22s ease; }
   padding: 8px 2px 0;
   font-size: 12.5px;
   color: var(--text-3);
+  max-width: 100%;
+  flex-wrap: wrap;
 }
 .msg-tools .mini {
   background: none; border: 0; padding: 2px 0;
@@ -1087,8 +1089,6 @@ html[data-theme="light"] {
 .menu-item.danger{color:#e5484d}
 .menu-item.danger svg{color:#e5484d}
 .list .x.more{background:none;color:var(--text-2)}
-.msg-meta{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);opacity:.7;margin:2px 4px 0;align-self:flex-start}
-.msg-meta svg{width:11px;height:11px;color:var(--accent)}
 
 /* conversation memory sheet */
 .mem-hint{font-size:13px;color:var(--muted);line-height:1.6;margin:2px 0 12px}
@@ -1391,7 +1391,6 @@ html[data-theme="light"] .sheet {
 .model-pill { background: rgba(217, 180, 91, .08); border-color: rgba(217, 180, 91, .26); color: var(--gold); }
 .model-pill svg { color: var(--accent); }
 .msg-tools .mini { border-color: var(--glass-line); color: var(--text-2); }
-.msg-meta { color: var(--gold); opacity: .75; }
 
 /* the mark carries the gold identity inside the app */
 .brand-mark, .ce-mark, .splash-mark img, .about-brand img {
@@ -1432,7 +1431,6 @@ html[data-theme="light"] .sheet {
   .jump-bar .to-start, .jump-bar .to-bottom { min-height: 32px; font-size: 12.5px; }
   .msg-tools .mini { min-height: 30px; padding: 4px 9px; font-size: 12px; }
   .msg-tools .mini svg { width: 13px; height: 13px; }
-  .msg-meta { font-size: 11px; }
 }
 
 /* ---- composer: one compact block, actions are icons inside the field ---- */
