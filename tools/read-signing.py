@@ -7,6 +7,7 @@ keystore plus KS_PASS / KEY_PASS / KEY_ALIAS.
 """
 import base64
 import json
+import os
 import sys
 
 src = sys.argv[1] if len(sys.argv) > 1 else 'build/signing.bin'
@@ -16,6 +17,7 @@ try:
     ks = base64.b64decode(d['keystore_b64'])
 except Exception:
     sys.exit(1)
+os.makedirs('build', exist_ok=True)
 with open('build/ks.jks', 'wb') as f:
     f.write(ks)
 for name, key in (('build/kspass', 'store_pass'), ('build/keypass', 'key_pass'), ('build/alias', 'key_alias')):
