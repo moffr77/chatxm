@@ -158,6 +158,16 @@ copy, new chat, files, images, search, backup), then fixed:
   luminance 0.002), AI bubble rgb(15,15,19), body text contrast 18.6:1, bubbles 17.0:1,
   composer 17.5:1, list rows 16.3:1 (`test/dark.js`, screenshots in `/tmp/dark`).
 
+## What changed in 1.32 (21 Dec 2026)
+
+- A picture with Arabic words on it now gets a picture that fits the words. Before, the words
+  were cut out of the request and the model only saw «بوستر», so «بوستر مكتوب عليه "رمضان كريم"»
+  came back as a mountain. Now the app asks the model for an English prompt for the scene the
+  words suggest (and still forbids any writing in the picture), then draws the Arabic words
+  itself. Live: a crescent moon over a warm horizon with «رمضان كريم» written on it, 768×768,
+  20 s including the extra prompt call (`test/imglive.js`).
+- The rest of 1.31 is unchanged.
+
 ## Signing — important
 
 **1.22 is signed with a new key. This is the key from here on.**

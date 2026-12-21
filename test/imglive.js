@@ -17,7 +17,7 @@ for(let k=0;k<PROMPTS.length;k++){
   const t0=Date.now();
   await p.evaluate(q=>{const t=document.querySelector('#input');t.value=q;t.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#btn-send').click();},PROMPTS[k]);
   let info=null;
-  for(let i=0;i<45;i++){
+  for(let i=0;i<100;i++){
     await sleep(1000);
     info=await p.evaluate((n)=>{
       const imgs=[...document.querySelectorAll('.msg img')];

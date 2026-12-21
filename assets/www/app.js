@@ -1552,7 +1552,10 @@
     };
     paint();
     var tick = setInterval(paint, 1000);
-    imageChain(drawQ, function (msg) { label = msg; paint(); })
+    var qp = words
+      ? wordsImagePrompt(q, words).then(function (en) { return en || drawQ; })
+      : Promise.resolve(drawQ);
+    qp.then(function (finalQ) { return imageChain(finalQ, function (msg) { label = msg; paint(); }); })
       .then(function (src) {
         return words ? drawWords(src, words) : src;
       })
@@ -2234,6 +2237,20 @@
       var t = cleanText(r && r.text || '').replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, ' ').trim();
       return t.length > 8 ? t.slice(0, 700) : String(p || '');
     }).catch(function () { return String(p || ''); });
+  }
+
+  var IMG_SYS_WORDS = 'You write one English text-to-image prompt for a poster or a picture. The app writes the Arabic words on the picture afterwards, so the picture itself must contain no words, no letters, no writing. Describe the scene, mood, colors and composition that fit the meaning of those words. Under 50 words, comma separated, no quotes, no explanation.';
+
+  /* the words are the theme, not the drawing: ask for the scene that suits them */
+  function wordsImagePrompt(q, words) {
+    return postJson(srvBase() + '/v1/chat/completions', {
+      model: 'xm-smart', stream: false,
+      messages: [{ role: 'system', content: IMG_SYS_WORDS }, { role: 'user', content: 'الكلام: ' + words + '\nالطلب: ' + q }]
+    }).then(function (r) {
+      var t = cleanText(r && r.text || '').replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, ' ').trim();
+      if (t.length < 10) return '';
+      return t.slice(0, 400) + ', no text, no letters, no writing, empty space at the bottom';
+    }).catch(function () { return ''; });
   }
 
   /* free Pollinations pictures carry a small "pollinations.ai" badge in the bottom
