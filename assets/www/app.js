@@ -36,7 +36,19 @@
     catch (e) { return JSON.parse(JSON.stringify(d)); }
   }
   var SAVE_FAILED = false;
+  var CHATS_T = 0, CHATS_PENDING = false;
   function save(k, v) {
+    /* while an answer streams the thread is rewritten often; one write per 1.5s is enough */
+    if (k === 'xm.chats' && v === CHATS && busy) {
+      CHATS_PENDING = true;
+      if (!CHATS_T) {
+        CHATS_T = setTimeout(function () {
+          CHATS_T = 0;
+          if (CHATS_PENDING) { CHATS_PENDING = false; save('xm.chats', CHATS); }
+        }, 1500);
+      }
+      return true;
+    }
     try { localStorage.setItem(k, JSON.stringify(v)); return true; }
     catch (e) {
       /* a full device must never swallow the save: he would keep chatting into a hole */
@@ -861,6 +873,8 @@
     paintModel(); syncJumps();
     if (typeof FIND !== 'undefined' && FIND.open && FIND.q) findPaint();
     if (typeof renderPins === 'function') renderPins();
+    var fabEl = $('#btn-newfab');
+    if (fabEl) fabEl.classList.toggle('on', !!(c.msgs && c.msgs.length));
   }
   function aiBubble(text, noTools) {
     var d = document.createElement('div'); d.className = 'msg ai';
@@ -908,6 +922,12 @@
         if (m.c) {
           var cap = document.createElement('span'); cap.className = 'cap'; cap.textContent = m.c;
           b.appendChild(cap);
+        }
+        if (m.desc) {
+          var dcap = document.createElement('div');
+          dcap.className = 'img-desc';
+          dcap.textContent = 'وصف الصورة: ' + m.desc;
+          b.appendChild(dcap);
         }
       }
       var ut = document.createElement('div'); ut.className = 'msg-tools';
@@ -1678,6 +1698,7 @@
     var ireq = imgData ? null : imageRequest(text);
     if (ireq) { $('#input').value = ''; autoGrow(); imageInChat(ireq.text, ireq.prompt); return; }
     var uExtra = imgData ? { img: imgData } : {};
+    var describeMe = null;
     if (moreImgs) uExtra.imgs = moreImgs;
     if (displayText && displayText !== text) uExtra.full = text;
     /* the answer belongs to this conversation even if he walks away from it */
@@ -1691,8 +1712,12 @@
       uNode.classList.add('new');
       $('#msgs').appendChild(uNode);
       scrollDown();
+      if (imgData) describeMe = cur.msgs[cur.msgs.length - 1];
     }
     $('#input').value = ''; autoGrow();
+
+    /* the picture gets a small text fingerprint so search can find it later */
+    if (describeMe) indexImage(describeMe, chat);
 
     busy = true; setSendState();
     try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
@@ -1923,6 +1948,7 @@
   }
 
   function setSendState() {
+    var tl = $('#typing-line'); if (tl) tl.hidden = !busy;
     var b = $('#btn-send'); if (!b) return;
     b.classList.toggle('stop', !!busy);
     b.setAttribute('aria-label', busy ? 'إيقاف التوليد' : 'إرسال');
@@ -2651,7 +2677,9 @@
     var out = [];
     CHATS.forEach(function (c) {
       (c.msgs || []).forEach(function (m, i) {
-        if (normText(m.c).indexOf(q) >= 0) out.push({ id: c.id, title: c.title || 'محادثة', i: i, r: m.r, text: String(m.c || '') });
+        if (normText(m.c).indexOf(q) >= 0 || (m.desc && normText(m.desc).indexOf(q) >= 0)) {
+          out.push({ id: c.id, title: c.title || 'محادثة', i: i, r: m.r, text: String(m.c || '') || ('صورة: ' + m.desc) });
+        }
       });
     });
     return out;
@@ -2739,7 +2767,7 @@
     renderFindResults([]);
     FIND.hits = [];
     var c = ensureChat();
-    c.msgs.forEach(function (m, i) { if (normText(m.c).indexOf(q) >= 0) FIND.hits.push(i); });
+    c.msgs.forEach(function (m, i) { if (normText(m.c).indexOf(q) >= 0 || (m.desc && normText(m.desc).indexOf(q) >= 0)) FIND.hits.push(i); });
     FIND.hits.forEach(function (i) {
       var el = box.querySelector('.msg[data-i="' + i + '"]');
       if (el) el.classList.add('hit');
@@ -2821,6 +2849,28 @@
     box.addEventListener('mousedown', start);
     box.addEventListener('mouseup', stop);
     box.addEventListener('mouseleave', stop);
+  }
+
+  /* ---------------- pictures get a searchable description ---------------- */
+  function indexImage(m, chat) {
+    if (!m || !m.img || m.desc) return;
+    var body = {
+      model: 'xm-smart',
+      messages: [
+        { role: 'system', content: 'اوصف الصورة في سطرين بالعامية المصرية، واكتب أي كلام مكتوب فيها حرفيًا. مفيش مقدمات.' },
+        { role: 'user', content: [
+            { type: 'text', text: 'وصف الصورة دي وأي نص فيها:' },
+            { type: 'image_url', image_url: { url: m.img } }
+        ] }
+      ]
+    };
+    postJson(srvBase() + '/v1/chat/completions', body).then(function (res) {
+      var d = cleanText((res && res.text) || '').replace(/\s+/g, ' ').trim();
+      if (!d) return;
+      m.desc = d.slice(0, 400);
+      save('xm.chats', CHATS);
+      if (cur === chat) renderMsgs();
+    }).catch(function () {});
   }
 
   /* ---------------- pinned messages ---------------- */
@@ -3299,6 +3349,13 @@
 
     var menu = $('#btn-menu'); if (menu) menu.onclick = function () { openSheet('menu'); };
     var nw = $('#btn-newchat'); if (nw) nw.onclick = function () { newChat(); };
+    var fab = $('#btn-newfab'); if (fab) fab.onclick = function () { newChat(); };
+    /* the shortcut works from any screen or sheet */
+    document.addEventListener('keydown', function (e) {
+      var k = (e.key || '').toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && k === 'n') { e.preventDefault(); closeSheets(); newChat(); return; }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && k === 'n') { e.preventDefault(); closeSheets(); newChat(); }
+    });
     var sendBtn = $('#btn-send'); if (sendBtn) sendBtn.onclick = function () {
       if (busy) { stopGeneration(); toast('وقفت التوليد.'); return; }
       var v = $('#input').value;
