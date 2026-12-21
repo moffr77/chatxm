@@ -1373,7 +1373,7 @@
     }).join('\n\n');
     return {
       role: 'system',
-      content: 'نتائج بحث حديثة عن «' + q + '» (بتاريخ ' + todayLine() + '). اعتمد عليها واذكر اسم المصدر بين قوسين بعد المعلومة. ممنوع تكتب أي رابط أو URL في الرد — التطبيق بيعرض المصادر لوحده:\n\n' + lines
+      content: 'نتائج بحث حديثة عن «' + q + '» (بتاريخ ' + todayLine() + '). اعتمد عليها واذكر اسم المصدر بين قوسين بعد المعلومة. ممنوع تكتب أي رابط أو URL في الرد — التطبيق بيعرض المصادر لوحده. ولو رقم معيّن (سعر، نسبة، تاريخ) مش موجود بالنص في اللي فوق، قول «مش لاقي رقم مؤكد» وممنوع تخمّن أو تحسب رقم من حاجة تانية:\n\n' + lines
     };
   }
 
@@ -1693,7 +1693,16 @@
     (searchP || Promise.resolve([])).then(function () {
       var msgsForApi = historyForApi();
       var note = searchNote(liveRows, liveQ);
-      if (note) msgsForApi.splice(1, 0, note);
+      /* the sources go inside the question, not as a system message: the service
+         answers in one lump when a system note is present, and streams when it is not */
+      if (note) {
+        for (var k = msgsForApi.length - 1; k >= 0; k--) {
+          if (msgsForApi[k] && msgsForApi[k].role === 'user' && typeof msgsForApi[k].content === 'string') {
+            msgsForApi[k] = { role: 'user', content: msgsForApi[k].content + '\n\n(' + note.content + ')' };
+            break;
+          }
+        }
+      }
       return msgsForApi;
     }).then(function (msgsForApi) {
     return chatCompleteRetry(msgsForApi, {

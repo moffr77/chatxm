@@ -193,6 +193,17 @@ copy, new chat, files, images, search, backup), then fixed:
   retrieval path (0.36 s for a plain question, 22.9 s for a live one, content delivered in a
   single SSE chunk), not the app.
 
+## What changed in 1.35 (21 Dec 2026)
+
+- The live-search note now travels inside the user's question instead of a separate system
+  message. Measured against a preview build of the worker: with a system note the service
+  answers in one lump (3 SSE events, content at 16–22 s); with the same facts in the user
+  message it streams 662 events and finishes in 3.24 s with the price in the answer.
+- The note also tells the model that a number which is not written in the sources must be
+  reported as «مش لاقي رقم مؤكد» — guessing or deriving a price is forbidden.
+- End to end in the app against that preview: search 2.15 s, whole answer 14.3 s (was 21–25 s
+  on the production worker).
+
 ## Signing — important
 
 **1.22 is signed with a new key. This is the key from here on.**
