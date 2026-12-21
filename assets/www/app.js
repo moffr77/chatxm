@@ -924,6 +924,18 @@
     }
     var el = aiBubble(m.c);
     el.dataset.i = i;
+    if (m.srcs && m.srcs.length) {
+      var sb = document.createElement('div'); sb.className = 'srcs';
+      var lab = document.createElement('span'); lab.className = 'srcs-lab'; lab.textContent = 'المصادر';
+      sb.appendChild(lab);
+      m.srcs.forEach(function (s, k) {
+        var a = document.createElement('a');
+        a.href = s.url || '#'; a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = (k + 1) + '. ' + (s.title || s.src || 'مصدر');
+        sb.appendChild(a);
+      });
+      el.appendChild(sb);
+    }
     return el;
   }
   function scrollDown() { var b = $('#msgs'); if (b) b.scrollTop = b.scrollHeight; }
@@ -1346,18 +1358,22 @@
     return new Promise(function (resolve) {
       /* the search service can take ten seconds: never hold the answer that long
          unless he actually asked for sources */
-      var timer = setTimeout(function () { resolve([]); }, budget || 6000);
+      var timer = setTimeout(function () { resolve([]); }, budget || 3500);
       p.then(function (rows) { clearTimeout(timer); resolve(rows); });
     });
   }
+  /* a long redirect link inside the note ends up copied into the answer, so the
+     model gets the headline and the source name; the app shows the links itself */
   function searchNote(rows, q) {
     if (!rows || !rows.length) return null;
     var lines = rows.slice(0, 5).map(function (r, i) {
-      return (i + 1) + ') ' + (r.title || '') + ' — ' + (r.src || '') + '\n' + (r.snippet || '') + '\n' + (r.url || '');
+      var sn = String(r.snippet || '').slice(0, 220);
+      if (/خبر حديث/.test(sn)) sn = '';
+      return (i + 1) + ') ' + (r.title || '') + ' — ' + (r.src || '') + (sn ? '\n' + sn : '');
     }).join('\n\n');
     return {
       role: 'system',
-      content: 'نتائج بحث حديثة عن «' + q + '» (بتاريخ ' + todayLine() + '). استخدمها كأساس للرد واذكر المصادر بروابطها في آخر الرد تحت عنوان «المصادر»:\n\n' + lines
+      content: 'نتائج بحث حديثة عن «' + q + '» (بتاريخ ' + todayLine() + '). اعتمد عليها واذكر اسم المصدر بين قوسين بعد المعلومة. ممنوع تكتب أي رابط أو URL في الرد — التطبيق بيعرض المصادر لوحده:\n\n' + lines
     };
   }
 
@@ -1633,7 +1649,7 @@
     if (!imgData && needsWeb(text)) {
       liveQ = text.slice(0, 160);
       progressShow('بدوّر على مصادر حديثة…', null);
-      searchP = webSearch(liveQ, LIVE_ASK.test(text) ? 13000 : 6500).then(function (rows) {
+      searchP = webSearch(liveQ, LIVE_ASK.test(text) ? 6000 : 3500).then(function (rows) {
         liveRows = rows;
         if (rows && rows.length) progressShow('لقيت ' + toAr(rows.length) + ' مصادر، بكتب الرد…', null);
         else progressHide();
@@ -1695,6 +1711,17 @@
     }).then(function (res) {
       var answer = cleanText((res && res.text) || liveText || '');
       if (!answer) answer = 'مفيش رد واضح من الخدمة. جرّب تسأل تاني.';
+      /* links belong in the sources block, not pasted inside the sentence; code is left alone */
+      if (liveQ) {
+        answer = answer.split(/```/).map(function (seg, i) {
+          if (i % 2) return seg;
+          return seg
+            .replace(/\[([^\]]{2,90})\]\((https?:\/\/[^)\s]+)\)/g, '$1')
+            .replace(/https?:\/\/\S{16,}/g, '')
+            .replace(/[ \t]+\n/g, '\n');
+        }).join('```');
+        answer = answer.replace(/\n{3,}/g, '\n\n').trim();
+      }
       /* the picture reached the service but the service answered as if it never saw it */
       if (imgData && answer.length < 220 &&
           /(مفيش صورة|مافيش صورة|مش شايف صورة|مش شايف أي صورة|ماقدرش أشوف|مقدرش أشوف|أرسل الصورة|ابعت الصورة|no image|can'?t see)/i.test(answer)) {
@@ -1707,6 +1734,19 @@
       progressHide();
       var am = pushMsg('ai', answer, tFirst ? { tFirst: tFirst } : null, chat);
       if (am) am.tFirst = tFirst || (Date.now() - t0);
+      /* the links belong to the answer, but they must never hold it up */
+      if (liveQ) {
+        var attachSrcs = function (rows) {
+          if (!rows || !rows.length) return;
+          var last = chat.msgs[chat.msgs.length - 1];
+          if (!last || last.r !== 'ai' || last.srcs) return;
+          last.srcs = rows.slice(0, 3).map(function (r) { return { title: String(r.title || '').slice(0, 90), url: r.url, src: r.src }; });
+          save('xm.chats', CHATS);
+          if (cur === chat) renderMsgs();
+        };
+        if (liveRows && liveRows.length) attachSrcs(liveRows);
+        else setTimeout(function () { attachSrcs(SEARCH_CACHE[liveQ]); }, 9000);
+      }
       chat.resumeAt = 0; chat.scroll = 0;
       cachePut(ck, answer);
       save('xm.chats', CHATS);

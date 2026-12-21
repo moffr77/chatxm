@@ -1448,3 +1448,31 @@ html[data-theme="light"] .sheet {
   .composer .pill-main .lbl { font-size: 12.5px; }
   .composer .pill-main svg { width: 16px; height: 16px; }
 }
+
+/* sources under an answer: the app shows the links, the model never writes them */
+.srcs {
+  margin: 6px 10px 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.srcs-lab {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: .2px;
+}
+.srcs a {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--accent);
+  text-decoration: none;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.srcs a:active { opacity: .7; }

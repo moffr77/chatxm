@@ -178,6 +178,21 @@ copy, new chat, files, images, search, backup), then fixed:
   first letter of the next fallback could be eaten («أحمد» → «حمد»); both fixed.
 - The rest of 1.32 is unchanged.
 
+## What changed in 1.34 (21 Dec 2026)
+
+- No more raw links inside an answer. The model used to paste Google News redirect URLs into
+  the reply (`[المصري اليوم](https://news.google.com/rss/articles/…)`); the app now removes
+  links from the answer body (code blocks are left alone) and shows them itself.
+- A small «المصادر» block under the answer with the top three tappable links. It appears even
+  when the search lands late, so the answer never waits for it.
+- Search budgets cut from 13 s to 6 s (3.5 s for an ordinary question): measured `/v1/search`
+  takes 14.1–17.4 s, so the old budget only ever produced a long wait and an empty note.
+- Measured before the change: a live question («سعر الدولار النهاردة») reached first paint at
+  17.7–25.5 s and carried 84 Latin characters of URLs. After: no URLs in the body and a
+  three-link sources block (`test/srcstest.js`). The remaining slowness is the worker's own
+  retrieval path (0.36 s for a plain question, 22.9 s for a live one, content delivered in a
+  single SSE chunk), not the app.
+
 ## Signing — important
 
 **1.22 is signed with a new key. This is the key from here on.**
