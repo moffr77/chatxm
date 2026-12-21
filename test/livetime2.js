@@ -17,7 +17,7 @@ const p=await b.newPage();
 await p.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true});
 await p.evaluateOnNewDocument(BRIDGE); await p.evaluateOnNewDocument(TRACE);
 await p.goto('file:///tmp/chatxm/assets/www/index.html',{waitUntil:'load'}); await sleep(900);
-await p.evaluate(()=>{localStorage.clear(); localStorage.setItem('xm.settings', JSON.stringify({server: 'https://cc2ad5ad-chatxm-ai.moffr77.workers.dev', theme:'light'}));}); await p.reload({waitUntil:'load'}); await sleep(1300);
+await p.evaluate(()=>{localStorage.clear(); localStorage.setItem('xm.settings', JSON.stringify({server: 'https://b97cd249-chatxm-ai.moffr77.workers.dev', theme:'light'}));}); await p.reload({waitUntil:'load'}); await sleep(1300);
 const t0=Date.now();
 await p.evaluate(()=>{const t=document.querySelector('#input');t.value="سعر الدولار النهاردة";t.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#btn-send').click();});
 let first=null;

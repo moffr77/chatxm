@@ -204,6 +204,18 @@ copy, new chat, files, images, search, backup), then fixed:
 - End to end in the app against that preview: search 2.15 s, whole answer 14.3 s (was 21–25 s
   on the production worker).
 
+## What changed in 1.37 (21 Dec 2026)
+
+- The three composer buttons (attach, image, mic) were 34×34 px — the only controls in the app
+  under the 40 px the rest of the UI keeps. They are 40×40 now with a 48 px tap area, and 38 px
+  on narrow phones. A sweep of every button, link and search field on the chat screen and the
+  menu/chats/settings/about sheets at 390×844 and 360×640 now finds nothing under 40 px
+  (`test/taps.js`).
+- On screens narrower than 380 px the send button keeps only its arrow, so the text field does
+  not get squeezed: at 360×640 the composer stays one row 60 px tall and the field keeps 144 px
+  (it was 84 px and the row wrapped to 82 px).
+- 1.36 was never released; its search-budget change is not part of this build.
+
 ## Signing — important
 
 **1.22 is signed with a new key. This is the key from here on.**

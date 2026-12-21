@@ -1422,8 +1422,8 @@ html[data-theme="light"] .sheet {
   .chat-header .btn svg { width: 16px; height: 16px; }
   .msgs { padding-block: 6px; }
   .composer-wrap { padding-bottom: 6px; }
-  .composer-actions .abtn { width: 30px; min-width: 30px; min-height: 30px; }
-  .composer-actions .abtn svg { width: 17px; height: 17px; }
+  .composer-actions .abtn { width: 38px; min-width: 38px; min-height: 38px; }
+  .composer-actions .abtn svg { width: 18px; height: 18px; }
   .composer { min-height: 42px; padding: 4px 6px 4px 10px; }
   .composer textarea { min-height: 34px; font-size: 14px; }
   .pill-main { min-height: 36px; padding: 0 14px; }
@@ -1435,15 +1435,17 @@ html[data-theme="light"] .sheet {
 
 /* ---- composer: one compact block, actions are icons inside the field ---- */
 .composer .pill-main { margin-top: 0; width: auto; }
-.composer .abtn { min-height: 34px; height: 34px; width: 34px; }
-.composer .abtn svg { width: 19px; height: 19px; }
+/* finger-sized: 40px drawn, 48px tappable */
+.composer .abtn { min-height: 40px; height: 40px; width: 40px; position: relative; }
+.composer .abtn::after { content: ""; position: absolute; inset: -4px; border-radius: 14px; }
+.composer .abtn svg { width: 20px; height: 20px; }
 
 @media (max-height: 430px) {
   .composer-wrap { padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); }
   .composer { padding: 3px 4px 3px 8px; min-height: 0; }
   .composer textarea { min-height: 26px; padding: 5px 4px; font-size: 13.5px; line-height: 1.45; max-height: 62px; }
-  .composer .abtn { width: 28px; min-width: 28px; height: 28px; min-height: 28px; margin-bottom: 1px; }
-  .composer .abtn svg { width: 16px; height: 16px; }
+  .composer .abtn { width: 38px; min-width: 38px; height: 38px; min-height: 38px; margin-bottom: 1px; }
+  .composer .abtn svg { width: 18px; height: 18px; }
   .composer .pill-main { height: 34px; min-height: 34px; padding: 0 11px; border-radius: 17px; }
   .composer .pill-main .lbl { font-size: 12.5px; }
   .composer .pill-main svg { width: 16px; height: 16px; }
@@ -1476,3 +1478,10 @@ html[data-theme="light"] .sheet {
   white-space: nowrap;
 }
 .srcs a:active { opacity: .7; }
+
+/* narrow phones: the send button keeps only its arrow so the field stays usable */
+@media (max-width: 380px) {
+  #btn-send #send-lbl { display: none; }
+  #btn-send { min-width: 44px; width: 44px; padding: 0; }
+  #btn-send svg { margin: 0 auto; }
+}
