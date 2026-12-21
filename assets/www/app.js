@@ -146,7 +146,7 @@
     });
   }
   var SHOW_ALL = {};
-  var MSG_CAP = 80;
+  var MSG_CAP = 80; /* how many messages a long thread keeps drawn; set in settings */
   function modelById(id) {
     for (var i = 0; i < MODELS.length; i++) if (MODELS[i].id === id) return MODELS[i];
     return MODELS[0];
@@ -832,8 +832,9 @@
     var empty = $('#chat-empty');
     if (empty) empty.classList.toggle('hide', c.msgs.length > 0);
     /* a long thread draws the newest 80 only, so opening it stays instant */
-    var capped = !SHOW_ALL[c.id] && c.msgs.length > MSG_CAP;
-    var start = capped ? c.msgs.length - MSG_CAP : 0;
+    var cap = memCap();
+    var capped = !SHOW_ALL[c.id] && c.msgs.length > cap;
+    var start = capped ? c.msgs.length - cap : 0;
     box.innerHTML = '';
     if (c.resumeAt && !capped && c.msgs.length) {
       var rl = document.createElement('div'); rl.className = 'resume-line';
@@ -993,7 +994,7 @@
     var c = ensureChat();
     /* one pill at a time, and only when it would actually move you somewhere */
     var atBottom = nearBottom();
-    var hasUp = (b.scrollTop > 240 || (!SHOW_ALL[c.id] && c.msgs.length > MSG_CAP));
+    var hasUp = (b.scrollTop > 240 || (!SHOW_ALL[c.id] && c.msgs.length > memCap()));
     var showBottom = !atBottom;
     var showStart = atBottom && hasUp;
     var btn = $('#to-bottom'); if (btn) btn.hidden = !showBottom;
@@ -1174,6 +1175,26 @@
     });
   }
 
+  function doDeleteChat(c) {
+        var at = CHATS.indexOf(c);
+        CHATS = CHATS.filter(function (x) { return x.id !== c.id; });
+        save('xm.chats', CHATS);
+        var wasOpen = !!(cur && cur.id === c.id);
+        var placeholder = null;
+        if (wasOpen) { cur = null; ensureChat(); placeholder = cur; renderMsgs(); }
+        renderChats();
+        toastAction('اتمسحت المحادثة', 'رجّع', function () {
+          if (placeholder && (!placeholder.msgs || !placeholder.msgs.length)) {
+            CHATS = CHATS.filter(function (x) { return x !== placeholder; });
+          }
+          CHATS.splice(Math.max(0, at), 0, c);
+          save('xm.chats', CHATS);
+          if (wasOpen) { cur = c; renderMsgs(); }
+          renderChats();
+          toast('رجعت تاني');
+        });
+  }
+
   /* one small sheet per conversation: pin, rename, export, delete */
   function actionSheet(title, items) {
     var sheet = $('#sheet'); if (!sheet) return;
@@ -1232,23 +1253,10 @@
       { label: c.arch ? 'شيلها من الأرشيف' : 'أرشف المحادثة', icon: ICO.bk, fn: function () { c.arch = !c.arch; save('xm.chats', CHATS); renderChats(); toast(c.arch ? 'اتأرشفت' : 'رجعت للمحادثات'); } },
       { label: 'ابعت المحادثة', icon: ICO.bk, fn: function () { exportChat(c); } },
       { label: 'امسح المحادثة', danger: true, icon: ICO.x, fn: function () {
-        var at = CHATS.indexOf(c);
-        CHATS = CHATS.filter(function (x) { return x.id !== c.id; });
-        save('xm.chats', CHATS);
-        var wasOpen = !!(cur && cur.id === c.id);
-        var placeholder = null;
-        if (wasOpen) { cur = null; ensureChat(); placeholder = cur; renderMsgs(); }
-        renderChats();
-        toastAction('اتمسحت المحادثة', 'رجّع', function () {
-          if (placeholder && (!placeholder.msgs || !placeholder.msgs.length)) {
-            CHATS = CHATS.filter(function (x) { return x !== placeholder; });
-          }
-          CHATS.splice(Math.max(0, at), 0, c);
-          save('xm.chats', CHATS);
-          if (wasOpen) { cur = c; renderMsgs(); }
-          renderChats();
-          toast('رجعت تاني');
-        });
+        actionSheet('متأكد من المسح؟', [
+          { label: 'أيوه، امسح «' + (c.title || 'محادثة') + '»', danger: true, icon: ICO.x, fn: function () { doDeleteChat(c); } },
+          { label: 'لا، سيبها', icon: ICO.list, fn: function () {} }
+        ]);
       } }
     ]);
   }
@@ -1277,7 +1285,7 @@
       var box = $('#msgs');
       if (typeof focusIdx === 'number' && focusIdx >= 0 && c.msgs[focusIdx]) {
         /* a search hit opens the thread at the sentence that matched */
-        if (!SHOW_ALL[c.id] && c.msgs.length > MSG_CAP) { SHOW_ALL[c.id] = true; renderMsgs(); }
+        if (!SHOW_ALL[c.id] && c.msgs.length > memCap()) { SHOW_ALL[c.id] = true; renderMsgs(); }
         var node = box ? box.querySelector('.msg[data-i="' + focusIdx + '"]') : null;
         if (node) {
           node.scrollIntoView({ block: 'center' });
@@ -2610,6 +2618,7 @@
       if (sw) sw.classList.toggle('on', !!cb.checked);
     });
     paintRate();
+    paintMemCap();
     if (n5) n5.textContent = 'الوضع: مجاني بالكامل — محادثة وصور وقراءة صور وملفات. مفيش مفتاح ولا اشتراك.';
   }
 
@@ -2669,8 +2678,46 @@
       panel.appendChild(b);
     });
   }
+  function clearMarks() {
+    $$('#msgs mark.hit-word').forEach(function (m) {
+      var t = document.createTextNode(m.textContent);
+      if (m.parentNode) m.parentNode.replaceChild(t, m);
+    });
+  }
+  function highlightHits(qRaw) {
+    var q = String(qRaw || '').trim().toLowerCase();
+    if (!q) return;
+    $$('#msgs .msg.hit .bubble').forEach(function (root) {
+      var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+      var nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach(function (tn) {
+        var p = tn.parentNode;
+        if (!p || /^(SCRIPT|STYLE|MARK)$/.test(p.nodeName)) return;
+        if (p.closest && p.closest('pre, code')) return;
+        var raw = tn.nodeValue || '';
+        var low = raw.toLowerCase();
+        var at = low.indexOf(q);
+        if (at < 0) return;
+        var frag = document.createDocumentFragment();
+        var last = 0;
+        while (at >= 0) {
+          if (at > last) frag.appendChild(document.createTextNode(raw.slice(last, at)));
+          var mk = document.createElement('mark');
+          mk.className = 'hit-word';
+          mk.textContent = raw.slice(at, at + q.length);
+          frag.appendChild(mk);
+          last = at + q.length;
+          at = low.indexOf(q, last);
+        }
+        if (last < raw.length) frag.appendChild(document.createTextNode(raw.slice(last)));
+        p.replaceChild(frag, tn);
+      });
+    });
+  }
   function findPaint() {
     var box = $('#msgs'); if (!box) return;
+    clearMarks();
     $$('#msgs .msg').forEach(function (m) { m.classList.remove('hit', 'hit-now'); });
     var q = normText(FIND.q);
     var cnt = $('#find-count');
@@ -2699,6 +2746,7 @@
     });
     if (cnt) cnt.textContent = FIND.hits.length ? toAr(FIND.at >= 0 ? FIND.at + 1 : 1) + '/' + toAr(FIND.hits.length) : '0';
     if (FIND.hits.length && FIND.at < 0) FIND.at = 0;
+    highlightHits(FIND.q);
     findScroll();
   }
   function findScroll() {
@@ -2739,6 +2787,7 @@
     var bar = $('#find-bar'); if (bar) bar.hidden = true;
     var rp = $('#find-results'); if (rp) { rp.hidden = true; rp.innerHTML = ''; }
     FIND.open = false; FIND.q = ''; FIND.hits = []; FIND.at = -1;
+    clearMarks();
     $$('#msgs .msg').forEach(function (m) { m.classList.remove('hit', 'hit-now'); });
   }
 
@@ -2893,6 +2942,20 @@
     g.fillText('اتعمل بـ CHAT XM', W - pad, H - 40);
     return cv.toDataURL('image/jpeg', 0.92);
   }
+  function saveChatImage() {
+    var url = null;
+    try { url = chatImageUrl(); } catch (e) { url = null; }
+    if (!url) { exportNote('مفيش رسايل أصلاً.'); return; }
+    var name = exportName('');
+    if (N && N.saveImage) {
+      try { N.saveImage(url, name); exportNote('اتحفظت في صور الجهاز.'); return; } catch (e) {}
+    }
+    try {
+      var a = document.createElement('a');
+      a.href = url; a.download = name + '.jpg'; a.click();
+      exportNote('اتحفظت الصورة.');
+    } catch (e) { exportNote('مش قادر أحفظ الصورة.'); }
+  }
   function shareChatImage() {
     var url = null;
     try { url = chatImageUrl(); } catch (e) { url = null; }
@@ -2941,6 +3004,46 @@
       exportNote('اتحفظت في التنزيلات');
     } catch (e) { exportNote('مش قادر أحفظ الملف.'); }
   }
+  function chatPrintHtml() {
+    var c = ensureChat();
+    var msgs = (c.msgs || []).slice(-200);
+    var title = c.title || 'محادثة';
+    var when = '';
+    try { when = new Date(c.ts || Date.now()).toLocaleString('ar-EG'); } catch (e) { when = new Date(c.ts || Date.now()).toLocaleString(); }
+    var rows = msgs.map(function (m) {
+      var who = m.r === 'user' ? 'أنا' : 'CHAT XM';
+      var body = String(m.c == null ? '' : m.c).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      if (!body && m.img) body = '[صورة]';
+      return '<div class="m ' + (m.r === 'user' ? 'me' : 'ai') + '">' +
+        '<div class="who">' + who + '</div>' +
+        '<div class="txt">' + body.replace(/\n/g, '<br>') + '</div></div>';
+    }).join('');
+    return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
+      '<title>' + title.replace(/</g, '') + '</title><style>' +
+      '@page { size: A4; margin: 16mm 14mm; }' +
+      'body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #111; margin: 0; }' +
+      '.head { border-bottom: 2px solid #c8a13a; padding-bottom: 10px; margin-bottom: 16px; }' +
+      '.head h1 { font-size: 20px; margin: 0 0 4px; color: #8a6d1f; }' +
+      '.head .sub { font-size: 11px; color: #666; }' +
+      '.m { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; page-break-inside: avoid; }' +
+      '.m.me { background: #fbf3dd; border: 1px solid #ecdcae; }' +
+      '.m.ai { background: #f5f5f7; border: 1px solid #e4e4ea; }' +
+      '.m .who { font-size: 10px; color: #8a6d1f; margin-bottom: 3px; font-weight: 700; }' +
+      '.m .txt { font-size: 12.5px; line-height: 1.7; white-space: normal; word-wrap: break-word; }' +
+      '.foot { margin-top: 18px; border-top: 1px solid #ddd; padding-top: 8px; font-size: 10px; color: #777; text-align: center; }' +
+      '</style></head><body>' +
+      '<div class="head"><h1>CHAT XM — ' + title + '</h1><div class="sub">' + when + ' · ' + msgs.length + ' رسالة</div></div>' +
+      rows +
+      '<div class="foot">اتعمل بـ CHAT XM</div>' +
+      '</body></html>';
+  }
+  function exportPdfPrint() {
+    var html = chatPrintHtml();
+    if (N && N.printHtml) {
+      try { N.printHtml(html); exportNote('اختار «حفظ كـPDF» من نافذة الطباعة.'); return; } catch (e) {}
+    }
+    exportPdf();
+  }
   function exportPdf() {
     var txt = chatToText(ensureChat());
     var name = exportName('');
@@ -2954,6 +3057,12 @@
   function exportShare() {
     shareText(chatToText(ensureChat()));
     exportNote('اختار التطبيق اللي هتبعت له المحادثة.');
+  }
+
+  /* how many messages a long conversation draws at once */
+  function memCap() {
+    var n = Number(S.memCap);
+    return (n === 40 || n === 150) ? n : 80;
   }
 
   /* bubble size: three steps, saved with the other settings */
@@ -2971,10 +3080,21 @@
     document.documentElement.setAttribute('data-font', f);
     var exT = $('#exp-txt'); if (exT) exT.onclick = exportTxt;
     var exI = $('#exp-img'); if (exI) exI.onclick = shareChatImage;
+    var exIS = $('#exp-imgsave'); if (exIS) exIS.onclick = saveChatImage;
     var archB = $('#btn-arch-toggle');
     if (archB) archB.onclick = function () { ARCH_VIEW = !ARCH_VIEW; renderChats(); };
-    var exP = $('#exp-pdf'); if (exP) exP.onclick = exportPdf;
+    var exP = $('#exp-pdf'); if (exP) exP.onclick = exportPdfPrint;
+    var exPD = $('#exp-pdfdl'); if (exPD) exPD.onclick = exportPdf;
     var exS = $('#exp-share'); if (exS) exS.onclick = exportShare;
+    $$('#mem-cap .seg-b').forEach(function (b) {
+      b.onclick = function () {
+        S.memCap = Number(b.getAttribute('data-mem')) || 80;
+        save('xm.settings', S);
+        paintMemCap();
+        renderMsgs();
+        toast('عدد الرسايل في الذاكرة: ' + b.textContent);
+      };
+    });
     $$('#bubble-size .seg-b').forEach(function (b) {
       b.onclick = function () {
         S.bub = b.getAttribute('data-bub') || 'm';
@@ -2994,6 +3114,12 @@
     wireLongPress();
     $$('#font-size .seg-b').forEach(function (b) {
       b.classList.toggle('on', b.getAttribute('data-font') === f);
+    });
+  }
+  function paintMemCap() {
+    var cap = memCap();
+    $$('#mem-cap .seg-b').forEach(function (b) {
+      b.classList.toggle('on', Number(b.getAttribute('data-mem')) === cap);
     });
   }
   function paintRate() {

@@ -1596,3 +1596,9 @@ html[data-bub="l"] .msg .bubble { padding: 13px 17px; }
 /* regen / continue under the last answer */
 .last-acts { display: flex; gap: 8px; padding: 2px 0 6px; justify-content: flex-end; }
 .last-acts .mini { height: 40px; padding: 0 14px; }
+
+/* the matched word inside a hit message */
+mark.hit-word { background: rgba(212, 175, 55, .32); color: inherit; border-radius: 4px; padding: 0 2px; }
+
+/* the memory numbers are short: keep the tap target square-ish */
+#mem-cap .seg-b { min-width: 48px; }

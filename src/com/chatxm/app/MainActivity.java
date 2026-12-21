@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -13,6 +14,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.speech.RecognitionListener;
 import android.speech.SpeechRecognizer;
@@ -621,6 +625,42 @@ public class MainActivity extends Activity {
             doc.writeTo(bos);
             doc.close();
             return bos.toByteArray();
+        }
+
+        @JavascriptInterface
+        public void printHtml(final String html) {
+            if (html == null || html.trim().length() == 0) {
+                return;
+            }
+            MainActivity.this.runOnUiThread(new Runnable() {
+                @Override // java.lang.Runnable
+                public void run() {
+                    try {
+                        final WebView w = new WebView(MainActivity.this);
+                        w.getSettings().setJavaScriptEnabled(false);
+                        w.setWebViewClient(new WebViewClient() {
+                            @Override // android.webkit.WebViewClient
+                            public void onPageFinished(WebView view, String url) {
+                                try {
+                                    PrintManager pm = (PrintManager) MainActivity.this.getSystemService(Context.PRINT_SERVICE);
+                                    PrintDocumentAdapter adapter = view.createPrintDocumentAdapter("ChatXm");
+                                    PrintAttributes attrs = new PrintAttributes.Builder()
+                                            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                            .setResolution(new PrintAttributes.Resolution("pdf", "pdf", 600, 600))
+                                            .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                                            .build();
+                                    pm.print("Chat Xm", adapter, attrs);
+                                } catch (Throwable th) {
+                                    Log.w(MainActivity.TAG, "printHtml print " + th);
+                                }
+                            }
+                        });
+                        w.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+                    } catch (Throwable th) {
+                        Log.w(MainActivity.TAG, "printHtml " + th);
+                    }
+                }
+            });
         }
 
         @JavascriptInterface
