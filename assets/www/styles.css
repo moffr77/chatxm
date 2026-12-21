@@ -1526,3 +1526,64 @@ html[data-font="l"] .msg .bubble .md code { font-size: .95em; }
 .find-nav svg { width: 18px; height: 18px; }
 .msg.hit .bubble { box-shadow: 0 0 0 2px rgba(96,165,250,.75); }
 .msg.hit-now .bubble { box-shadow: 0 0 0 3px rgba(212,175,55,.95), 0 0 0 7px rgba(212,175,55,.16); }
+
+/* pins above the conversation */
+.pin-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-soft);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pin-bar[hidden] { display: none; }
+.pin-bar::-webkit-scrollbar { display: none; }
+.pin-bar .pin-t { flex: 0 0 auto; font-size: 11px; color: var(--muted); }
+.pin-chip {
+  flex: 0 0 auto;
+  max-width: 190px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pin-chip:active { background: var(--surface-2); }
+
+/* search bar: two rows so it fits a 360px screen */
+.find-bar { flex-direction: column; align-items: stretch; }
+.find-row { display: flex; align-items: center; gap: 6px; }
+.find-row-2 { justify-content: flex-end; }
+.find-scope { width: auto; padding: 0 14px; height: 40px; font-size: 12px; }
+.find-scope.on { border-color: var(--gold); color: var(--gold); }
+.find-results { max-height: 42vh; overflow-y: auto; border-bottom: 1px solid var(--line); background: var(--bg); }
+.find-results[hidden] { display: none; }
+.fr-item {
+  display: block;
+  width: 100%;
+  text-align: right;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.fr-item b { display: block; font-size: 12px; color: var(--gold); margin-bottom: 3px; }
+.fr-item span { font-size: 13px; color: var(--muted); }
+.fr-empty { padding: 14px; text-align: center; color: var(--muted); font-size: 13px; }
+
+/* export buttons */
+.exp-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* bubble size */
+html[data-bub="s"] .msg .bubble { padding: 7px 11px; }
+html[data-bub="l"] .msg .bubble { padding: 13px 17px; }

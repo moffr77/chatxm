@@ -44,19 +44,27 @@
       </button>
     </header>
 
+    <div class="pin-bar" id="pin-bar" hidden></div>
+
     <div class="find-bar" id="find-bar" hidden>
-      <input id="find-input" type="search" placeholder="ابحث في الرسايل" aria-label="ابحث في الرسايل">
-      <span class="find-count" id="find-count">0</span>
-      <button class="btn ibtn find-nav" id="find-prev" aria-label="النتيجة السابقة">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <button class="btn ibtn find-nav" id="find-next" aria-label="النتيجة اللي بعدها">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <button class="btn ibtn find-nav" id="find-close" aria-label="إغلاق البحث">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
+      <div class="find-row">
+        <input id="find-input" type="search" placeholder="ابحث في الرسايل" aria-label="ابحث في الرسايل">
+        <button class="btn ibtn find-nav" id="find-close" aria-label="إغلاق البحث">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="find-row find-row-2">
+        <span class="find-count" id="find-count">0</span>
+        <button class="btn ibtn find-nav" id="find-prev" aria-label="النتيجة السابقة">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="btn ibtn find-nav" id="find-next" aria-label="النتيجة اللي بعدها">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="btn ibtn find-scope" id="find-scope">في المحادثة</button>
+      </div>
     </div>
+    <div class="find-results" id="find-results" hidden></div>
 
     <div class="chat-empty" id="chat-empty">
       <img class="ce-mark" src="img/logo.png" alt="">
@@ -172,6 +180,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.6 15.6L20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
             <span>ابحث في المحادثة</span>
           </button>
+          <button class="menu-item" data-act="export">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 17.5v2.5h14v-2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span>تصدير المحادثة</span>
+          </button>
           <button class="menu-item" data-act="theme">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13.5A8 8 0 1 1 10.5 4a6.5 6.5 0 0 0 9.5 9.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
             <span id="theme-label">الوضع الليلي</span>
@@ -286,11 +298,47 @@
             <button class="seg-b" type="button" data-font="l">كبير</button>
           </div>
         </div>
+        <div class="row-toggle rate-row"><span>حجم فقاعات الرسايل</span>
+          <div class="seg" id="bubble-size">
+            <button class="seg-b" type="button" data-bub="s">صغير</button>
+            <button class="seg-b" type="button" data-bub="m">عادي</button>
+            <button class="seg-b" type="button" data-bub="l">كبير</button>
+          </div>
+        </div>
+        <div class="row-toggle rate-row"><span>شكل التطبيق</span>
+          <div class="seg" id="theme-mode">
+            <button class="seg-b" type="button" data-theme-mode="light">نهاري</button>
+            <button class="seg-b" type="button" data-theme-mode="dark">ليلي</button>
+            <button class="seg-b" type="button" data-theme-mode="auto">تلقائي</button>
+          </div>
+        </div>
         <label class="row-toggle"><span>الرد بالعامية المصرية</span><span class="switch"><input id="set-egy" type="checkbox"><i></i></span></label>
         <button class="btn btn-primary" id="btn-save-settings">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>حفظ الإعدادات</span>
         </button>
+      </div>
+
+      <div class="sheet-view" data-view="export">
+        <div class="sheet-head">
+          <button class="btn sheet-back" data-back-sheet="menu" aria-label="رجوع">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>رجوع</span>
+          </button>
+          <span>تصدير المحادثة</span>
+        </div>
+        <div class="bk-row">
+          <div class="bk-head">
+            <b id="exp-title">المحادثة الحالية</b>
+            <span>خُد نسخة من المحادثة زي ما هي، أو ابعتها لحد.</span>
+          </div>
+          <div class="exp-acts">
+            <button class="btn ibtn" id="exp-txt">نص (.txt)</button>
+            <button class="btn ibtn" id="exp-pdf">PDF</button>
+            <button class="btn ibtn" id="exp-share">مشاركة</button>
+          </div>
+          <div class="bk-note" id="exp-note"></div>
+        </div>
       </div>
 
       <div class="sheet-view" data-view="saved">

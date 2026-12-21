@@ -5,7 +5,10 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.pdf.PdfDocument;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -14,6 +17,10 @@ import android.provider.MediaStore;
 import android.speech.RecognitionListener;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextDirectionHeuristics;
+import android.text.TextPaint;
 import android.util.Base64;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -27,6 +34,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
@@ -534,7 +542,7 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues cv = new ContentValues();
                     cv.put("_display_name", fileName);
-                    cv.put("mime_type", "application/json");
+                    cv.put("mime_type", fileName.endsWith(".txt") ? "text/plain" : "application/json");
                     cv.put("relative_path", String.valueOf(Environment.DIRECTORY_DOWNLOADS) + "/ChatXm");
                     Uri target = MainActivity.this.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                     if (target == null) {
@@ -563,6 +571,103 @@ public class MainActivity extends Activity {
                 MainActivity.this.js("window.__savedFile&&window.__savedFile({ok:true,path:" + MainActivity.quote(where) + "})");
             } catch (Throwable th) {
                 Log.w(MainActivity.TAG, "saveFile " + th);
+                MainActivity.this.js("window.__savedFile&&window.__savedFile({ok:false})");
+            }
+        }
+
+        private byte[] buildPdf(String text) throws Exception {
+            PdfDocument doc = new PdfDocument();
+            int pageW = 595;
+            int pageH = 842;
+            int margin = 36;
+            int width = pageW - margin * 2;
+            int usable = pageH - margin * 2;
+            TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            tp.setTextSize(11.5f);
+            tp.setColor(Color.BLACK);
+            String body = text == null ? "" : text;
+            int start = 0;
+            int pageNo = 1;
+            while (pageNo == 1 || start < body.length()) {
+                PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(pageW, pageH, pageNo).create();
+                PdfDocument.Page page = doc.startPage(info);
+                Canvas cv = page.getCanvas();
+                StaticLayout sl = StaticLayout.Builder
+                        .obtain(body, start, body.length(), tp, width)
+                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setTextDirection(TextDirectionHeuristics.RTL)
+                        .setLineSpacing(2f, 1.25f)
+                        .build();
+                cv.save();
+                cv.translate(margin, margin);
+                cv.clipRect(0, 0, width, usable);
+                sl.draw(cv);
+                cv.restore();
+                int lineH = sl.getLineCount() > 0 ? Math.max(1, sl.getLineBottom(0) - sl.getLineTop(0)) : 14;
+                int linesFit = Math.max(1, usable / lineH);
+                int nextLine = Math.min(linesFit, sl.getLineCount());
+                if (nextLine >= sl.getLineCount()) {
+                    start = body.length();
+                } else {
+                    start = start + sl.getLineStart(nextLine);
+                }
+                doc.finishPage(page);
+                pageNo++;
+                if (pageNo > 200) {
+                    break;
+                }
+            }
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            doc.writeTo(bos);
+            doc.close();
+            return bos.toByteArray();
+        }
+
+        @JavascriptInterface
+        public void savePdf(String name, String text) {
+            try {
+                String fileName = (name == null || name.trim().length() == 0) ? "chatxm-chat" : name.trim();
+                fileName = fileName.replaceAll("[^A-Za-z0-9._-]", "");
+                if (fileName.length() == 0) {
+                    fileName = "chatxm-chat";
+                }
+                if (!fileName.endsWith(".pdf")) {
+                    fileName = fileName + ".pdf";
+                }
+                byte[] bytes = buildPdf(text);
+                String where;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues cv = new ContentValues();
+                    cv.put("_display_name", fileName);
+                    cv.put("mime_type", "application/pdf");
+                    cv.put("relative_path", String.valueOf(Environment.DIRECTORY_DOWNLOADS) + "/ChatXm");
+                    Uri target = MainActivity.this.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (target == null) {
+                        throw new IllegalStateException("no target");
+                    }
+                    OutputStream os = MainActivity.this.getContentResolver().openOutputStream(target);
+                    os.write(bytes);
+                    os.flush();
+                    os.close();
+                    where = "التنزيلات/ChatXm/" + fileName;
+                } else {
+                    File dir = MainActivity.this.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (dir == null) {
+                        dir = MainActivity.this.getFilesDir();
+                    }
+                    if (!dir.exists()) {
+                        dir.mkdirs();
+                    }
+                    File f = new File(dir, fileName);
+                    FileOutputStream fos = new FileOutputStream(f);
+                    fos.write(bytes);
+                    fos.flush();
+                    fos.close();
+                    where = f.getAbsolutePath();
+                }
+                MainActivity.this.js("window.__savedFile&&window.__savedFile({ok:true,path:" + MainActivity.quote(where) + "})");
+            } catch (Throwable th) {
+                Log.w(MainActivity.TAG, "savePdf " + th);
                 MainActivity.this.js("window.__savedFile&&window.__savedFile({ok:false})");
             }
         }
