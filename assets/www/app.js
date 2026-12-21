@@ -2309,16 +2309,17 @@
      words ourselves with the app's own Arabic font. */
   function arabicWords(t) {
     var s = String(t || '');
-    var m = s.match(/["“”«»]([^"“”«»\n]{2,60})["“”«»]/);
+    var m = s.match(/["“”«»]([^"“”«»\n]{2,100})["“”«»]/);
     var w = m ? m[1] : '';
     if (!w) {
-      var k = s.match(/(?:مكتوب|مكتوبة|مكتوب عليها|نص|كلمة|عبارة|عنوان|لافتة|بوستر|بوست|شعار)[^:：]{0,14}[:：]?\s*([^,،.\n]{2,60})/);
+      var k = s.match(/(?:مكتوب|مكتوبة|مكتوب عليها|نص|كلمة|عبارة|عنوان|لافتة|بوستر|بوست|شعار)[^:：«»"“”]{0,14}[:：]?\s*([^,،.\n]{2,100})/);
       if (k) w = k[1];
     }
     w = String(w || '').replace(/\s+/g, ' ').trim();
     if (!w || !hasArabic(w)) return '';
     var parts = w.split(' ');
-    if (parts.length > 8) w = parts.slice(0, 8).join(' ');
+    if (parts.length > 14) w = parts.slice(0, 14).join(' ');
+    if (w.length > 90) w = w.slice(0, 90).replace(/\s+\S*$/, '');
     return w;
   }
 
@@ -2332,18 +2333,23 @@
             var c = document.createElement('canvas'); c.width = w; c.height = h;
             var x = c.getContext('2d');
             x.drawImage(im, 0, 0, w, h);
-            var fs = Math.max(18, Math.round(w * 0.085));
-            var font = '700 ' + fs + 'px "PlexArabic","Noto Sans Arabic","Noto Naskh Arabic",sans-serif';
-            x.font = font;
-            var maxW = w * 0.86, line = '', lines = [];
-            var parts = words.split(' ');
-            for (var i = 0; i < parts.length; i++) {
-              var tryLine = line ? line + ' ' + parts[i] : parts[i];
-              if (x.measureText(tryLine).width > maxW && line) { lines.push(line); line = parts[i]; }
-              else line = tryLine;
+            var maxW = w * 0.86, parts = words.split(' ');
+            var fs = Math.max(18, Math.round(w * 0.085)), lines = [], line = '', guard = 0;
+            /* every word the user asked for stays on the picture: shrink the
+               writing instead of cutting the sentence short */
+            while (guard++ < 12) {
+              x.font = '700 ' + fs + 'px "PlexArabic","Noto Sans Arabic","Noto Naskh Arabic",sans-serif';
+              lines = []; line = '';
+              for (var i = 0; i < parts.length; i++) {
+                var tryLine = line ? line + ' ' + parts[i] : parts[i];
+                if (x.measureText(tryLine).width > maxW && line) { lines.push(line); line = parts[i]; }
+                else line = tryLine;
+              }
+              if (line) lines.push(line);
+              if (lines.length <= 3 || fs <= 14) break;
+              fs = Math.max(14, Math.round(fs * 0.86));
             }
-            if (line) lines.push(line);
-            if (lines.length > 3) lines = lines.slice(0, 3);
+            var font = '700 ' + fs + 'px "PlexArabic","Noto Sans Arabic","Noto Naskh Arabic",sans-serif';
             var lh = fs * 1.35, blockH = lh * lines.length;
             var cy = h - blockH / 2 - Math.round(h * 0.10);
             var pad = Math.round(fs * 0.5);

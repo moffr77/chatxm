@@ -168,6 +168,16 @@ copy, new chat, files, images, search, backup), then fixed:
   20 s including the extra prompt call (`test/imglive.js`).
 - The rest of 1.31 is unchanged.
 
+## What changed in 1.33 (21 Dec 2026)
+
+- The words the user asks for are no longer cut short. A long line («كل عام وأنت بخير يا محمد
+  وعقبال سنين كتير») used to lose its last word to an 8-word cap; now up to 14 words stay, and
+  when the sentence needs more room the writing shrinks to fit three lines instead of being
+  truncated (`test/textimg2.js`, checked on a 512×768 and a 768×768 picture).
+- A quoted line longer than 60 characters used to be dropped by the extraction regex and the
+  first letter of the next fallback could be eaten («أحمد» → «حمد»); both fixed.
+- The rest of 1.32 is unchanged.
+
 ## Signing — important
 
 **1.22 is signed with a new key. This is the key from here on.**
