@@ -1587,3 +1587,12 @@ html[data-font="l"] .msg .bubble .md code { font-size: .95em; }
 /* bubble size */
 html[data-bub="s"] .msg .bubble { padding: 7px 11px; }
 html[data-bub="l"] .msg .bubble { padding: 13px 17px; }
+
+/* archived chats toggle */
+.arch-row { display: flex; justify-content: flex-end; padding: 0 4px 8px; }
+#btn-arch-toggle { width: auto; padding: 0 14px; height: 40px; font-size: 12px; }
+#btn-arch-toggle.on { border-color: var(--gold); color: var(--gold); }
+
+/* regen / continue under the last answer */
+.last-acts { display: flex; gap: 8px; padding: 2px 0 6px; justify-content: flex-end; }
+.last-acts .mini { height: 40px; padding: 0 14px; }
