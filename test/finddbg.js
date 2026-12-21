@@ -1,0 +1,20 @@
+const puppeteer=require('puppeteer-core');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const BRIDGE=`window.ChatXmNative={platform:()=>'android',copy:()=>{},share:()=>{},speak:()=>{},speakQueued:()=>{},stopSpeak:()=>{},setRate:()=>{},ttsStatus:()=>'ar',listen:()=>{},saveFile:()=>{},saveImage:()=>{},shareImage:()=>{},openTtsSettings:()=>{},openVoiceSettings:()=>{}};`;
+(async()=>{
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox','--allow-file-access-from-files','--lang=ar-EG']});
+const p=await b.newPage();
+await p.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+const errs=[]; p.on('pageerror',e=>errs.push(String(e.message).slice(0,140)));
+await p.evaluateOnNewDocument(BRIDGE);
+await p.goto('file:///tmp/chatxm/assets/www/index.html',{waitUntil:'load'}); await sleep(800);
+await p.evaluate(()=>{localStorage.clear();localStorage.setItem('xm.chats',JSON.stringify([{id:'c1',title:'تجربة البحث',ts:Date.now(),msgs:[{r:'user',c:'سعر الدولار النهاردة كام؟'},{r:'ai',c:'الدولار استقر عند 54.22 جنيه.'}]}]));});
+await p.reload({waitUntil:'load'}); await sleep(1500);
+console.log(await p.evaluate(()=>({msgs:document.querySelectorAll('#msgs .msg').length, txt:[...document.querySelectorAll('#msgs .msg .md, #msgs .msg .bubble')].map(e=>e.textContent.slice(0,40)), ls:(localStorage.getItem('xm.chats')||'').length, chats:(JSON.parse(localStorage.getItem('xm.chats')||'[]')).length, scr:document.querySelector('.screen.on')?document.querySelector('.screen.on').id:null})));
+await p.evaluate(()=>{document.querySelector('#btn-menu').click();}); await sleep(200);
+await p.evaluate(()=>{document.querySelector('.menu-item[data-act="find"]').click();}); await sleep(200);
+await p.evaluate(()=>{const i=document.getElementById('find-input'); i.value='الدولار'; i.dispatchEvent(new Event('input',{bubbles:true}));}); await sleep(300);
+console.log(await p.evaluate(()=>({count:document.getElementById('find-count').textContent, hits:document.querySelectorAll('.msg.hit').length, bars:document.getElementById('find-bar').hidden})));
+console.log('errs',errs);
+await b.close();
+})();

@@ -1,0 +1,20 @@
+const puppeteer=require('puppeteer-core');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const BRIDGE=`window.ChatXmNative={platform:()=>'android',copy:()=>{},share:()=>{},speak:()=>{},speakQueued:()=>{},stopSpeak:()=>{},setRate:()=>{},ttsStatus:()=>'ar',listen:()=>{},saveFile:()=>{},saveImage:()=>{},shareImage:()=>{},openTtsSettings:()=>{},openVoiceSettings:()=>{}};`;
+(async()=>{
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox','--allow-file-access-from-files','--lang=ar-EG']});
+const p=await b.newPage();
+await p.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+await p.evaluateOnNewDocument(BRIDGE);
+await p.goto('file:///tmp/chatxm/assets/www/index.html',{waitUntil:'load'}); await sleep(900);
+await p.evaluate(()=>localStorage.clear()); await p.reload({waitUntil:'load'}); await sleep(1300);
+await p.evaluate(()=>window.__xm.openSheet('settings')); await sleep(400);
+await p.evaluate(()=>{const r=document.getElementById('font-size'); r.scrollIntoView({block:'center'});});
+await sleep(400);
+await p.evaluate(()=>{document.querySelector('#font-size .seg-b[data-font="l"]').click();});
+await sleep(500);
+await p.evaluate(()=>{const r=document.getElementById('font-size'); r.scrollIntoView({block:'center'});});
+await sleep(300);
+await p.screenshot({path:'/downloads/fontrow.png'});
+await b.close();
+})();

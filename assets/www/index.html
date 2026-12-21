@@ -44,6 +44,20 @@
       </button>
     </header>
 
+    <div class="find-bar" id="find-bar" hidden>
+      <input id="find-input" type="search" placeholder="ابحث في الرسايل" aria-label="ابحث في الرسايل">
+      <span class="find-count" id="find-count">0</span>
+      <button class="btn ibtn find-nav" id="find-prev" aria-label="النتيجة السابقة">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="btn ibtn find-nav" id="find-next" aria-label="النتيجة اللي بعدها">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="btn ibtn find-nav" id="find-close" aria-label="إغلاق البحث">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
     <div class="chat-empty" id="chat-empty">
       <img class="ce-mark" src="img/logo.png" alt="">
       <div class="ce-t">أهلاً! أنا CHAT XM</div>
@@ -154,6 +168,10 @@
           
             <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
+          <button class="menu-item" data-act="find">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.6 15.6L20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+            <span>ابحث في المحادثة</span>
+          </button>
           <button class="menu-item" data-act="theme">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13.5A8 8 0 1 1 10.5 4a6.5 6.5 0 0 0 9.5 9.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
             <span id="theme-label">الوضع الليلي</span>
@@ -259,6 +277,13 @@
             <button class="seg-b" type="button" data-rate="0.85">بطيء</button>
             <button class="seg-b" type="button" data-rate="1">عادي</button>
             <button class="seg-b" type="button" data-rate="1.25">سريع</button>
+          </div>
+        </div>
+        <div class="row-toggle rate-row"><span>حجم خط الرسايل</span>
+          <div class="seg" id="font-size">
+            <button class="seg-b" type="button" data-font="s">صغير</button>
+            <button class="seg-b" type="button" data-font="m">عادي</button>
+            <button class="seg-b" type="button" data-font="l">كبير</button>
           </div>
         </div>
         <label class="row-toggle"><span>الرد بالعامية المصرية</span><span class="switch"><input id="set-egy" type="checkbox"><i></i></span></label>

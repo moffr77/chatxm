@@ -1099,7 +1099,7 @@ html[data-theme="light"] {
 /* reading speed segmented control */
 .rate-row{align-items:center}
 .seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
-.seg-b{border:0;background:none;color:var(--text-2);font:inherit;font-size:12.5px;font-weight:600;padding:0 10px;min-height:34px;border-radius:9px}
+.seg-b{border:0;background:none;color:var(--text-2);font:inherit;font-size:12.5px;font-weight:600;padding:0 12px;min-height:40px;border-radius:9px}
 .seg-b.on{background:var(--accent);color:#fff}
 
 /* more than one image in a message */
@@ -1485,3 +1485,44 @@ html[data-theme="light"] .sheet {
   #btn-send { min-width: 44px; width: 44px; padding: 0; }
   #btn-send svg { margin: 0 auto; }
 }
+
+/* text size setting */
+html[data-font="s"] .msg .bubble { font-size: 14px; }
+html[data-font="m"] .msg .bubble { font-size: 16px; }
+html[data-font="l"] .msg .bubble { font-size: 18px; line-height: 1.9; }
+html[data-font="s"] .msg .bubble .md code,
+html[data-font="l"] .msg .bubble .md code { font-size: .95em; }
+
+/* search inside the conversation */
+.find-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-soft);
+}
+.find-bar[hidden] { display: none; }
+.find-bar input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  padding: 0 12px;
+  outline: 0;
+}
+.find-count {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 34px;
+  text-align: center;
+}
+.find-nav { width: 40px; height: 40px; padding: 0; }
+.find-nav svg { width: 18px; height: 18px; }
+.msg.hit .bubble { box-shadow: 0 0 0 2px rgba(96,165,250,.75); }
+.msg.hit-now .bubble { box-shadow: 0 0 0 3px rgba(212,175,55,.95), 0 0 0 7px rgba(212,175,55,.16); }

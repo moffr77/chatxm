@@ -18,7 +18,7 @@
   /* ---------------- state ---------------- */
   var DEF = {
     server: '', name: '', instr: '', tts: false, egy: false,
-    model: 'xm-auto', theme: 'dark', ttsRate: 1
+    model: 'xm-auto', theme: 'dark', ttsRate: 1, font: 'm'
   };
   var S = load('xm.settings', DEF);
   var CHATS = load('xm.chats', []);       // [{id,title,msgs:[{r:'user'|'ai',c,t}],model}]
@@ -815,6 +815,7 @@
     for (var i = start; i < c.msgs.length; i++) box.appendChild(bubbleFor(c.msgs[i], i));
     wireCodeBlocks(box);
     paintModel(); syncJumps();
+    if (typeof FIND !== 'undefined' && FIND.open && FIND.q) findPaint();
   }
   function aiBubble(text, noTools) {
     var d = document.createElement('div'); d.className = 'msg ai';
@@ -2557,6 +2558,79 @@
     if (view === 'about') { var a = $('#about-mode'); if (a) a.textContent = 'الوضع: مجاني بالكامل — مفيش مفتاح ولا اشتراك ولا دفع.'; }
     mask.classList.add('on');
   }
+  /* ---------------- search inside the conversation ---------------- */
+  var FIND = { open: false, q: '', hits: [], at: -1 };
+  function normText(t) {
+    return String(t || '').toLowerCase()
+      .replace(/[\u064B-\u0652\u0670]/g, '')
+      .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627')
+      .replace(/\u0649/g, '\u064A')
+      .replace(/\u0629/g, '\u0647')
+      .replace(/\s+/g, ' ');
+  }
+  function findPaint() {
+    var box = $('#msgs'); if (!box) return;
+    $$('#msgs .msg').forEach(function (m) { m.classList.remove('hit', 'hit-now'); });
+    var q = normText(FIND.q);
+    var cnt = $('#find-count');
+    if (!q) { if (cnt) cnt.textContent = '0'; return; }
+    FIND.hits = [];
+    var c = ensureChat();
+    c.msgs.forEach(function (m, i) { if (normText(m.c).indexOf(q) >= 0) FIND.hits.push(i); });
+    FIND.hits.forEach(function (i) {
+      var el = box.querySelector('.msg[data-i="' + i + '"]');
+      if (el) el.classList.add('hit');
+    });
+    if (cnt) cnt.textContent = FIND.hits.length ? toAr(FIND.at >= 0 ? FIND.at + 1 : 1) + '/' + toAr(FIND.hits.length) : '0';
+    if (FIND.hits.length && FIND.at < 0) FIND.at = 0;
+    findScroll();
+  }
+  function findScroll() {
+    if (FIND.at < 0 || !FIND.hits.length) return;
+    var box = $('#msgs');
+    var el = box && box.querySelector('.msg[data-i="' + FIND.hits[FIND.at] + '"]');
+    $$('#msgs .msg.hit-now').forEach(function (m) { m.classList.remove('hit-now'); });
+    if (!el) return;
+    el.classList.add('hit-now');
+    var top = el.offsetTop - box.clientHeight / 3;
+    box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }
+  function findStep(dir) {
+    if (!FIND.hits.length) return;
+    FIND.at = (FIND.at + dir + FIND.hits.length) % FIND.hits.length;
+    var cnt = $('#find-count');
+    if (cnt) cnt.textContent = toAr(FIND.at + 1) + '/' + toAr(FIND.hits.length);
+    findScroll();
+  }
+  function openFind() {
+    var bar = $('#find-bar'); if (!bar) return;
+    FIND.open = true; bar.hidden = false;
+    var inp = $('#find-input');
+    if (inp) {
+      inp.value = FIND.q || '';
+      inp.oninput = function () { FIND.q = inp.value; FIND.at = -1; findPaint(); };
+      inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); findStep(1); } };
+      setTimeout(function () { inp.focus(); }, 60);
+    }
+    var nx = $('#find-next'); if (nx) nx.onclick = function () { findStep(1); };
+    var pv = $('#find-prev'); if (pv) pv.onclick = function () { findStep(-1); };
+    var cl = $('#find-close'); if (cl) cl.onclick = closeFind;
+    findPaint();
+  }
+  function closeFind() {
+    var bar = $('#find-bar'); if (bar) bar.hidden = true;
+    FIND.open = false; FIND.q = ''; FIND.hits = []; FIND.at = -1;
+    $$('#msgs .msg').forEach(function (m) { m.classList.remove('hit', 'hit-now'); });
+  }
+
+  /* text size: three steps, saved with the other settings */
+  function applyFont(f) {
+    f = f === 's' || f === 'l' ? f : 'm';
+    document.documentElement.setAttribute('data-font', f);
+    $$('#font-size .seg-b').forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-font') === f);
+    });
+  }
   function paintRate() {
     var r = Number(S.ttsRate) || 1;
     $$('#tts-rate .seg-b').forEach(function (b) {
@@ -2805,6 +2879,7 @@
         if (a === 'memory') { openSheet('memory'); return; }
         if (a === 'settings') { openSheet('settings'); return; }
         if (a === 'about') { openSheet('about'); return; }
+        if (a === 'find') { closeSheets(); openFind(); return; }
       };
     });
 
@@ -2917,6 +2992,15 @@
       }
     });
 
+    $$('#font-size .seg-b').forEach(function (b) {
+      b.onclick = function () {
+        S.font = b.getAttribute('data-font') || 'm';
+        save('xm.settings', S);
+        applyFont(S.font);
+        toast('حجم الخط: ' + b.textContent);
+      };
+    });
+    applyFont(S.font || 'm');
     $$('#tts-rate .seg-b').forEach(function (b) {
       b.onclick = function () {
         S.ttsRate = Number(b.getAttribute('data-rate')) || 1;

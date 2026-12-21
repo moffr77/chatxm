@@ -216,6 +216,15 @@ copy, new chat, files, images, search, backup), then fixed:
   (it was 84 px and the row wrapped to 82 px).
 - 1.36 was never released; its search-budget change is not part of this build.
 
+## What changed in 1.38 (22 Dec 2026)
+
+- New setting: text size for messages — صغير / عادي / كبير (14 / 16 / 18 px). It sits in
+  الإعدادات under «حجم خط الرسايل», saves with the other settings and survives a restart
+  (`test/fontsize.js`: 16 → 14 → 18 → 16 px, the value is stored and re-applied after reload).
+- The segmented buttons grew from 34 to 40 px so the new row keeps the same touch size as the
+  rest of the app; a sweep of the chat screen and the sheets at 390×844 and 360×640 now finds
+  nothing under 40 px.
+
 ## Signing — important
 
 **1.22 is signed with a new key. This is the key from here on.**
@@ -264,3 +273,7 @@ The UI is tested headlessly with Chrome (`test/*.js`, puppeteer-core, the Androi
 smoke, chat ordering, multi-image, PDF/DOCX/XLSX/PPTX/TXT reading, web search, in-thread search,
 long-thread context, TTS, dead-button audit, offline behaviour, and performance with 40 chats.
 Run one with `node test/<name>.js` from `test/`.
+
+## What changed in 1.39
+- بحث داخل المحادثة: من القائمة → «ابحث في المحادثة». شريط بحث فوق الرسايل، يعدّ النتايج ويعرضها كـ«2/1»، وأسهم للتنقل بينها، وزر إغلاق. الرسالة اللي عليها الدور بتتحدد بإطار دهبي والتانية بإطار أزرق، والشاشة بتتحرك لها لوحدها.
+- البحث بيتجاهل التشكيل والفروق بين أ/إ/آ وى/ي وة/ه، فكلمة «الدولار» بتلاقي «الدّولار» كمان.
